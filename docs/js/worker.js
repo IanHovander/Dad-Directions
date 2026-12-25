@@ -18,8 +18,8 @@ function init() {
 const ends = (p, h) => { if (p.me || h != null || p.cat === 'pin') { const s = R.snap(p.lng, p.lat, h); return s ? [s] : []; } const st = S.streetOf(p); return R.access(p, st, p.cat !== 'address' && !/^\d{1,5}[a-z]?\s+\S/i.test(p.name || '')); };
 function plan(a, b, mode, o = {}) {
   const A = ends(a, o.heading), B = ends(b); if (!A.length || !B.length) return null; const r = R.route(A, B, mode, o.heading ?? null); if (!r) return null;
-  const n = narrate(r, { phrases, fromHome: !!o.fromHome, moving: o.heading != null, onRoad: !!a.me && A[0].m < 25, every: !!o.every, should }); const P = n.P; const { ...route } = r; delete route.pd; delete route.pe;
-  return { ...route, mode, steps: n.steps, prof: { h: P.h, st: P.st }, total: n.total, high: n.high, low: n.low, start: n.start, end: n.end, from: a, to: b };
+  const n = narrate(r, { phrases, fromHome: !!o.fromHome, moving: o.heading != null, onRoad: !!a.me && A[0].m < 25, every: !!o.every, should, to: b, toHome: !!o.toHome }); const P = n.P; const { ...route } = r; delete route.pd; delete route.pe;
+  return { ...route, mode, steps: n.steps, prof: { h: P.h, st: P.st }, total: n.total, high: n.high, low: n.low, start: n.start, end: n.end, from: a, to: b, toHome: !!o.toHome };
 }
 // how recognisable is this route from its hills alone? 0..1
 function character(p) {

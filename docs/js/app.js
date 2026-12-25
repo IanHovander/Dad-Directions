@@ -5,6 +5,7 @@ import { I, man, catIcon } from './icons.js';
 import { profile, ft, heightAt, gradeAt } from './chart.js';
 import { Voice } from './voice.js';
 import { miles, short, lead, beats } from './narrator.js';
+import { named } from './place.js';
 import { Decode } from './decode.js';
 import { Nav } from './nav.js';
 
@@ -107,8 +108,8 @@ export function directions(from, to) {
   if (from === undefined) from = HERE() || app.home || null; app.from = from; app.to = to ?? null; setView('route'); $('results').hidden = true; mark('place'); $('panel').insertBefore($('results'), null); app.voice.preload([]); app.plans = []; app.plan = null; planSheet(); if (!app.from && app.to) locate(true).then((p) => { if (p && !app.from && app.view === 'route') { app.from = HERE(); compute(); } }); compute();
 }
 const MODES = [['Fastest', 'the way anybody would go'], ['Flattest', 'fewest hills'], ["Dad's favorite", 'as many hills as he can find']];
-async function compute() { planSheet(); if (!app.from || !app.to) { focusEnd(app.from ? 'eb' : 'ea'); return; } const a = app.from, b = app.to, fromHome = !!app.home && milesBetween(a, app.home) < 0.12; for (const p of [a, b]) if (!inReach(p)) { app.err = `${p.name} is more than ${REACH} miles from Sammamish High School. Dad only does directions around home.`; planSheet(); return; }
-  app.err = null; try { const ps = await Promise.all([0, 1, 2].map((m) => ask('plan', a, b, m, { fromHome }))); if (a !== app.from || b !== app.to) return; if (!ps[0]) app.err = "Dad can't find a road between those two."; app.plans = ps.filter(Boolean); app.plan = app.plans[0] || null; } catch (e) { app.err = 'Something went wrong working that out. Try again.'; } planSheet(); showPlan(true); }
+async function compute() { planSheet(); if (!app.from || !app.to) { focusEnd(app.from ? 'eb' : 'ea'); return; } const a = app.from, b = app.to, atHome = (p) => !!app.home && milesBetween(p, app.home) < 0.12, fromHome = atHome(a), toHome = b === app.home || b.cat === 'home' || (!named(b) && atHome(b)); for (const p of [a, b]) if (!inReach(p)) { app.err = `${p.name} is more than ${REACH} miles from Sammamish High School. Dad only does directions around home.`; planSheet(); return; }
+  app.err = null; try { const ps = await Promise.all([0, 1, 2].map((m) => ask('plan', a, b, m, { fromHome, toHome }))); if (a !== app.from || b !== app.to) return; if (!ps[0]) app.err = "Dad can't find a road between those two."; app.plans = ps.filter(Boolean); app.plan = app.plans[0] || null; } catch (e) { app.err = 'Something went wrong working that out. Try again.'; } planSheet(); showPlan(true); }
 const focusEnd = (id) => { if (!isPhone()) $(id)?.focus(); };
 export const mins = (s) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr ${m % 60 ? (m % 60) + ' min' : ''}`; };
 const same = (p, q) => p !== q && Math.abs(p.dist - q.dist) < 30 && Math.abs(p.total.up - q.total.up) < 12;

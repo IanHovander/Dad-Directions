@@ -7,6 +7,7 @@ def two(n): return ONES[n] if n<20 else TENS[n//10]+(' '+ONES[n%10] if n%10 else
 def card(n):
     if n<100: return two(n)
     if n<1000: return ONES[n//100]+(' hundred' if n%100==0 else ' oh '+ONES[n%100] if n%100<10 else ' '+two(n%100))
+    if n>9999: return ' '.join('oh' if c=='0' else ONES[int(c)] for c in str(n)) # long forest road numbers, digit by digit
     return two(n//100)+' '+(two(n%100) if n%100>9 else 'oh '+ONES[n%100] if n%100 else 'hundred')
 ORD=dict(one='first',two='second',three='third',five='fifth',eight='eighth',nine='ninth',twelve='twelfth')
 def ordi(n):

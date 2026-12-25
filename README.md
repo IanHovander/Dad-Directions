@@ -2,7 +2,7 @@
 
 Directions the way Dad gives them: by the hills. It works like the maps app you already know (search, routes, driving mode), but it tells you to "take a left at the bottom of the hill" instead of naming the street. It knows the curves too: "The road'll curve to the left and it'll dip, and then straighten out."
 
-- **Directions.** Search for a place, pick the fastest, flattest or hilliest route, then **Start** to drive with GPS, **Hear it** to have it read out, or **Preview drive** to watch it. He starts with which way to pull out ("Just go out to the left", or "you'll be facing east") and says which road each turn is. Pick **Just the hills** to take the names away.
+- **Directions.** Search for a place, pick the fastest, flattest or hilliest route, then **Start** to drive with GPS, **Hear it** to have it read out, or **Preview drive** to watch it. He starts with which way to pull out ("Just go out to the left", or "you'll be facing east") and says which road each turn is, which exit to take and about how far to go. He only describes the hills and curves when a turn is coming up, so a long stretch of freeway is just "Go about twenty miles." Pick **Just the hills** to take away the names, exits and distances.
 - **Decode Dad.** You get the hill directions for a mystery route and have to work out where it starts and ends.
 - **Covers** 75 miles around Sammamish High School in Bellevue, Washington.
 
@@ -20,7 +20,7 @@ The whole site is the `docs` folder: plain files, no server code and no API keys
 
 For GitHub Pages: in the repository's Settings, open Pages, choose "Deploy from a branch", then this branch and the `/docs` folder. On a free GitHub plan the repository has to be public first, which also makes the voice recordings public.
 
-After changing anything in `docs/data`, `docs/vendor` or `docs/voice`, raise the number in `ubw-11` at the top of `docs/sw.js`, so phones that already saved the site fetch the new files.
+After changing anything in `docs/data`, `docs/vendor` or `docs/voice`, raise the number in `ubw-12` at the top of `docs/sw.js`, so phones that already saved the site fetch the new files.
 
 ## Checks
 

@@ -44,7 +44,7 @@ def one(a):
         ts.append(t.filter(pc.and_(pc.and_(pc.less_equal(q('xmin'),BB[2]),pc.greater_equal(q('xmax'),BB[0])),pc.and_(pc.less_equal(q('ymin'),BB[3]),pc.greater_equal(q('ymax'),BB[1])))))
     return ts
 T={'segment':('transportation/type=segment','id geometry bbox subtype class subclass names routes connectors access_restrictions prohibited_transitions speed_limits road_flags level_rules road_surface'),
-'infra':('base/type=infrastructure','id geometry bbox subtype class names'),
+'infra':('base/type=infrastructure','id geometry bbox subtype class names source_tags'),
 'water':('base/type=water','id geometry bbox subtype class names is_intermittent'),
 'land_use':('base/type=land_use','id geometry bbox subtype class names'),
 'land':('base/type=land','id geometry bbox subtype class names elevation'),

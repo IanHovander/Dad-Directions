@@ -45,6 +45,8 @@ for d, o in (('left', 'right'), ('right', 'left')):
     add(f'curve.over.{d}', f"The road'll curve to the {d} over a little rise, and then straighten out.")
     add(f'curve.down.{d}', f"It'll curve to the {d} going down, and then straighten out.", f"The road'll drop down and curve to the {d}.")
     add(f'curve.up.{d}', f"It'll curve to the {d} going up, and then straighten out.", f"The road'll go up and curve to the {d}.")
+    add(f'curve.steepup.{d}', f"The road'll curve up a steep hill to the {d}.")
+    add(f'curve.steepdown.{d}', f"The road'll curve down a steep hill to the {d}.")
     add(f'curve.flat.{d}', f"The road'll curve to the {d}, and then straighten out.", f"It'll bend a little to the {d} there.")
     add(f'curve.loop.{d}', f"It'll loop all the way around to the {d}.")
     add(f'curve.ess.{d}', f"It'll curve to the {d}, and then back to the {o}.")
@@ -69,6 +71,15 @@ for d in ('left', 'right'):
     add(f'arrive.{d}', f"And then on your {d}, you'll see it.", f"And right there on your {d}, that's it.")
 add('fork.middle', "The road splits there. Stay in the middle.")
 add('exit.left', "Take the exit on the left.")
+# right at the end of a curve: "right as it curves, you come to a light"
+for k, kt in CTL.items():
+    for d in ('left', 'right'): add(f'turn.bend.{k}.{d}', cap(kt.format('Right as it curves, ', d)))
+# how far: "go about half a mile", and partway there, "go about half a mile more"
+FAR = {'ft500': 'five hundred feet', 'ft700': 'seven hundred feet', 'ft1000': 'a thousand feet', 'mi025': 'a quarter mile', 'mi033': 'a third of a mile', 'mi05': 'half a mile', 'mi075': 'three quarters of a mile', 'mi1': 'a mile', 'mi1h': 'one and a half miles'}
+NUM = {2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 12: 'twelve', 15: 'fifteen', 20: 'twenty', 25: 'twenty five', 30: 'thirty', 40: 'forty', 50: 'fifty', 60: 'sixty'}
+for k, t in {**FAR, **{f'mi{n}': f'{w} miles' for n, w in NUM.items()}}.items(): add('dist.' + k, *([] if k in ('mi1h', 'mi033') else [f"Go about {t}."]), *([f"You'll go about {t}."] if k in ('mi033', 'mi05', 'mi075', 'mi1', 'mi1h', 'mi2') else [])) # some only came out clean one way
+for k, t in {'mi025': 'a quarter mile', 'mi05': 'half a mile', 'mi1': 'a mile'}.items(): add('more.' + k, *([] if k == 'mi025' else [f"Go about {t} more."]), *([f"It's about {t} more."] if k == 'mi025' else []))
+for n in (2, 5, 10): add(f'more.mi{n}', f"Go about {NUM[n]} more miles.")
 add('ramp.straight', "Then you'll get on the freeway.")
 add('uturn', "Turn yourself around, and go back the other way.")
 add('ferry', "Then you get on the ferry. This part's real flat.")

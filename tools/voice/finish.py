@@ -1,8 +1,8 @@
-# real + cloned clips -> same loudness, same noise floor, trimmed, mp3
+# real + cloned clips -> same loudness, same noise floor, trimmed, mp3. finish.py <workdir> <voice dir> [only.json: just these lines, leave the rest alone]
 import time,soundfile as sf,numpy as np,sys,librosa,glob,os,json,subprocess,sherpa_onnx
 from concurrent.futures import ThreadPoolExecutor
 from scipy.signal import butter,sosfiltfilt
-S,out=sys.argv[1],sys.argv[2]; P=json.load(open(out+'/phrases.json')); SR=24000
+S,out=sys.argv[1],sys.argv[2]; P=json.load(open(out+'/phrases.json')); ONLY=json.load(open(sys.argv[3])) if len(sys.argv)>3 else None; ALL=P; P={k:P[k] for k in ONLY} if ONLY else P; SR=24000
 dn=sherpa_onnx.OfflineSpeechDenoiser(sherpa_onnx.OfflineSpeechDenoiserConfig(model=sherpa_onnx.OfflineSpeechDenoiserModelConfig(dpdfnet=sherpa_onnx.OfflineSpeechDenoiserDpdfNetModelConfig(model=S+'/models/misc/dpdfnet2_48khz_hr.onnx'),num_threads=1)))
 hp=butter(4,75,'hp',fs=48000,output='sos'); ids=[]; info={}; late=[]; T0=time.time()
 for k in P:
@@ -19,4 +19,4 @@ for k in P:
     q=480; y[:q]*=np.linspace(0,1,q); y[-1400:]*=np.linspace(1,0,1400); sf.write(f'{S}/bank/final/{k}.wav',y,48000); ids.append(k); info[k]=(len(y)/48000,'real' if f==r else 'clone')
 def enc(k): subprocess.run(['ffmpeg','-v','error','-y','-i',f'{S}/bank/final/{k}.wav','-ar','24000','-ac','1','-c:a','libmp3lame','-b:a','56k',f'{out}/{k}.mp3'],check=True)
 with ThreadPoolExecutor(3) as ex: list(ex.map(enc,ids))
-json.dump(ids,open(out+'/clips.json','w')); print('later:',len(late)); print(len(ids),'clips,',sum(v[1]=='real' for v in info.values()),'in his real voice, missing',[k for k in P if k not in ids][:60], round(sum(os.path.getsize(f'{out}/{k}.mp3') for k in ids)/1e6,2),'MB')
+had=set(json.load(open(out+'/clips.json'))) if ONLY else set(); json.dump([k for k in ALL if k in ids or k in had],open(out+'/clips.json','w')); print('later:',len(late)); print(len(ids),'clips,',sum(v[1]=='real' for v in info.values()),'in his real voice, missing',[k for k in P if k not in ids][:60], round(sum(os.path.getsize(f'{out}/{k}.mp3') for k in ids)/1e6,2),'MB')

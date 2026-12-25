@@ -11,7 +11,7 @@ def cut(kw): # quietest spot just before the given word (k@word, default "take")
     a,b=max(0,int((ts[i]-.42)*sr)),int((ts[i]+.04)*sr); e=np.convolve(x**2,np.ones(int(.02*sr))/int(.02*sr),'same'); c=a+int(np.argmin(e[a:b])); return x,sr,c,float(np.sqrt(e[c])/np.sqrt(e.max()))
 def lv(x): e=np.sqrt(np.convolve(x**2,np.ones(1200)/1200,'same')); return np.sqrt((x[e>e.max()*.2]**2).mean())
 J=[a.split('=') for a in sys.argv[2:]]
-nz=lambda t:re.sub(r'[^a-z ]','',t.lower().replace('part way','partway')).split()
+nz=lambda t:re.sub(r'[^a-z ]','',t.lower().replace('’',"'").replace("road'll",'road will').replace('part way','partway')).split()
 done=set()
 for out,src in J:
     if out in done: continue

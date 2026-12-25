@@ -1,7 +1,7 @@
 // Plays Dad's lines in order. Falls back to the phone's own voice for any line without a clip.
 import { guess } from './pace.js';
 export class Voice {
-  constructor() { this.mode = 'dad'; this.q = []; this.busy = false; this.buf = new Map(); this.clips = new Set(); this.token = 0; this.len = new Map(); this.hush = 0; this.ready = Promise.all([['clips', ''], ['roads', 'road/']].map(([f, at]) => fetch(`voice/${f}.json`).then((r) => (r.ok ? r.json() : [])).then((a) => { for (const x of a) this.clips.add(at + x); }).catch(() => {}))); }
+  constructor() { this.mode = 'dad'; this.q = []; this.busy = false; this.buf = new Map(); this.clips = new Set(); this.token = 0; this.len = new Map(); this.hush = 0; this.ready = Promise.all([['clips', ''], ['roads', 'road/'], ['should', 'should/'], ['exits', 'exit/']].map(([f, at]) => fetch(`voice/${f}.json`).then((r) => (r.ok ? r.json() : [])).then((a) => { for (const x of a) this.clips.add(at + x); }).catch(() => {}))); }
   unlock() { // browsers only allow sound after a tap
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
     if (!this.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (C) this.ctx = new C(); } if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});

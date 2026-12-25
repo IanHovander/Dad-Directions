@@ -20,7 +20,7 @@ The whole site is the `docs` folder: plain files, no server code and no API keys
 
 For GitHub Pages: in the repository's Settings, open Pages, choose "Deploy from a branch", then this branch and the `/docs` folder. On a free GitHub plan the repository has to be public first, which also makes the voice recordings public.
 
-After changing anything in `docs/data`, `docs/vendor` or `docs/voice`, raise the number in `ubw-10` at the top of `docs/sw.js`, so phones that already saved the site fetch the new files.
+After changing anything in `docs/data`, `docs/vendor` or `docs/voice`, raise the number in `ubw-11` at the top of `docs/sw.js`, so phones that already saved the site fetch the new files.
 
 ## Checks
 
@@ -33,7 +33,7 @@ node test/narrate.mjs "sammamish high school>crossroads mall"  # print one route
 
 ## The voice
 
-`docs/voice/road/` holds the road names, for the roads that come up most (listed in `docs/voice/roads.json`). A road without a recording is read by the phone. `docs/voice/phrases.json` holds every other line Dad can say (made by `tools/make_phrases.py`), and `docs/voice/<id>.mp3` holds the recordings. Ten are cut straight from the original recording. The rest were made to sound like it with [ZipVoice](https://github.com/k2-fsa/ZipVoice), running offline, using `tools/voice`. If a line has no recording, the phone's own voice reads it.
+`docs/voice/road/` holds the road names, for the roads that come up most (listed in `docs/voice/roads.json`). A road without a recording is read by the phone. `docs/voice/should/` has some of the same names as "It should be 140th", and `docs/voice/exit/` has the freeway exit numbers. `docs/voice/phrases.json` holds every other line Dad can say (made by `tools/make_phrases.py`), and `docs/voice/<id>.mp3` holds the recordings. Ten are cut straight from the original recording. The rest were made to sound like it with [ZipVoice](https://github.com/k2-fsa/ZipVoice), running offline, using `tools/voice`. If a line has no recording, the phone's own voice reads it.
 
 This is a real person's voice, so think twice before putting it somewhere public. The model was trained on speech licensed for non-commercial use, so keep this a gift and not a product.
 
@@ -43,6 +43,6 @@ This is a real person's voice, so think twice before putting it somewhere public
 - Elevation: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS (USGS 3DEP and others). The hill shading, contour lines and 3D view load from there while you use the site; everything else is in this repository.
 - Libraries and their licenses: `docs/vendor/LICENSES.txt`.
 
-To rebuild the map data, make a work folder with `ov`, `dem`, `tiles` and `build` inside it. From that folder run `ov.py`, `dem.py`, `graph.py`, `index.py` and `tiles.py` from `tools/data` in that order, then copy the results from `build` to `docs/data`. They need Python with duckdb, pyarrow, shapely, scipy, Pillow and requests, plus [tippecanoe](https://github.com/felt/tippecanoe).
+To rebuild the map data, make a work folder with `ov`, `dem`, `tiles` and `build` inside it. From that folder run `ov.py`, `dem.py`, `graph.py`, `exits.py`, `index.py` and `tiles.py` from `tools/data` in that order, then copy the results from `build` to `docs/data`. They need Python with duckdb, pyarrow, shapely, scipy, Pillow and requests, plus [tippecanoe](https://github.com/felt/tippecanoe).
 
 It doesn't know about traffic, closures or construction. Trust the road and the signs over Dad.

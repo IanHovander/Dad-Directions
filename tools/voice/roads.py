@@ -54,7 +54,7 @@ if __name__=='__main__':
         t=re.sub(r'\b(NE|NW|SE|SW|N|S|E|W)\b\.?(?= )|(?<= )(NE|NW|SE|SW)\b',lambda m:{**AB,**NS}[(m[1] or m[2]).lower()],t) if re.search(r'[a-z]',t) else t; t=re.sub(r'\bO\b','oh',t)
         t=re.sub(r'\bi(?=\d)','i ',t.lower().replace('’',"'").replace('-',' ')); t=re.sub(r"\b(\d)0(\d)\b(?!th)",r'\g<1>0\2',t); t=nums(t); t=re.sub(r"[^a-z' ]",' ',t).replace('south center','southcenter').replace(' northeastern',' northeast'); t=re.sub(r'\bnorth (east|west)\b',r'north\1',t); return re.sub(r'\bsouth (east|west)\b',r'south\1',t).split()
     def score(want,got):
-        w,g=words(want),words(re.sub(r"^\W*that('ll be| will be|'s| is|s)?\b",'',got.strip(),flags=re.I)); a,b=[x for x in w if x in FIX],[x for x in g if x in FIX]
+        w,g=words(want),words(re.sub(r"^\W*(?:that('ll be| will be|'s| is|s)?|it should be)\b",'',got.strip(),flags=re.I)); a,b=[x for x in w if x in FIX],[x for x in g if x in FIX]
         if not re.search(r'\d',want) and not set(w)&set(ONES+TENS) and difflib.SequenceMatcher(None,ipa(' '.join(w)),ipa(' '.join(g))).ratio()>=.88: return .9 # same sounds, spelled differently
         near=lambda l:[CARD.get(q,q) for q in l] # "one forty eight" for 148th is only a soft "th"
         if near(a)!=near(b): return 0
@@ -62,19 +62,20 @@ if __name__=='__main__':
         x,y=' '.join(q for q in w if q not in FIX),' '.join(q for q in g if q not in FIX)
         if not x: return 1 if not y else .5
         return 1 if x==y else difflib.SequenceMatcher(None,ipa(x),ipa(y)).ratio() if y else 0
-    OPEN=os.environ.get('OPEN',"That's") # "That'll be" for the few that blend badly, like "that's eighth"
+    SHOULD=os.environ.get('OPEN')=='It should be'; OPEN=os.environ.get('OPEN',"That's") # "That'll be" for the few that blend badly, like "that's eighth"
     OUT=os.environ.get('OUT','roads/v2'); os.makedirs(S+'/'+OUT,exist_ok=True); FACE=os.environ.get('FACE'); PH=json.load(open(lj)) if FACE else {}; L=sorted(PH,key=lambda k:(k[-1],k))[wi::wn] if FACE else L
     def done(k):
         p=f'{S}/{'bank/face/'+k if FACE else OUT+'/'+slug(k)}.json'; return os.path.exists(p) and json.load(open(p))['ok']
-    same=lambda t:' '.join(words(t.lower().replace('’',"'").replace("you'll",'you will').replace('alright','all right').replace('okay','ok')))
+    LET=dict(eya='a',ay='a',eh='a',bee='b',be='b',see='c',sea='c'); abc=lambda t:re.sub(r'(exit .*?) (eya|ay|eh|bee|be|see|sea)(?=\W*$)',lambda m:m[1]+' '+LET[m[2]],re.sub(r'(\d) ?-?([abc])\b',r'\1 \2',t)) # exit 164A, "one sixty four ay"
+    same=lambda t:' '.join(words(abc(t.lower()).replace('’',"'").replace("you'll",'you will').replace('alright','all right').replace('okay','ok')))
     if os.environ.get('CHECK'): # listen to each finished clip by itself, and list any that don't sound right
-        V=os.environ['CHECK']; seen=json.load(open(f'{S}/roads/checked{wi}.json')) if os.path.exists(f'{S}/roads/checked{wi}.json') else {}
+        V=os.environ['CHECK']; D=os.environ.get('DST',''); seen=json.load(open(f'{S}/roads/checked{D}{wi}.json')) if os.path.exists(f'{S}/roads/checked{D}{wi}.json') else {}
         for k in L:
-            f=f'{V}/road/{slug(k)}.mp3'
+            f=f'{V}/{D or 'road'}/{k.partition('-')[2] if FACE else slug(k)}.mp3'
             if not os.path.exists(f) or (k in seen and seen[k][2]>=os.path.getmtime(f)): continue
             if time.time()-T0>lim: print('TIME',flush=True); break
-            y,_=librosa.load(f,sr=16000,mono=True); st=asr.create_stream(); st.accept_waveform(16000,np.concatenate([np.zeros(8000,'float32'),y,np.zeros(8000,'float32')])); asr.decode_stream(st); seen[k]=[round(score(spoken(k),st.result.text),2),st.result.text,time.time(),round(len(y)/16000,2)]
-        json.dump(seen,open(f'{S}/roads/checked{wi}.json','w')); print('checked',len(seen),'bad',sum(v[0]<.6 for v in seen.values())); sys.exit()
+            y,_=librosa.load(f,sr=16000,mono=True); st=asr.create_stream(); st.accept_waveform(16000,np.concatenate([np.zeros(8000,'float32'),y,np.zeros(8000,'float32')])); asr.decode_stream(st); seen[k]=[float(same(st.result.text)==same(PH[k])) if FACE else round(score(spoken(k),st.result.text),2),st.result.text,time.time(),round(len(y)/16000,2)]
+        json.dump(seen,open(f'{S}/roads/checked{D}{wi}.json','w')); print('checked',len(seen),'bad',sum(v[0]<.6 for v in seen.values())); sys.exit()
     SP=[.8,.85,.75,.8,.7,.9]
     TIER=int(os.environ.get('TIER',50)) # finish the busiest roads, retries and all, before moving on
     for tier,rnd,B in [(t,r,b) for t in range(0,len(L),TIER) for r,b in enumerate(json.loads(os.environ.get('BATCH','[6,4,3,2,1,1]')))]:
@@ -88,7 +89,7 @@ if __name__=='__main__':
             y=librosa.resample(x,orig_sr=sr,target_sr=16000); st=asr.create_stream(); st.accept_waveform(16000,np.concatenate([np.zeros(4000,'float32'),y,np.zeros(6000,'float32')])); asr.decode_stream(st); tok,ts=st.result.tokens,[t-.25 for t in st.result.timestamps]
             txt=''.join(tok); pos=[]; c=0; at=[]
             for t in tok: at.append(c); c+=len(t)
-            for m in re.finditer(FACE or r"(?<![A-Za-z])[Tt]hat(?:'ll be| will be|'s|s| is)?(?![a-z'])",txt,flags=re.I if FACE else 0): pos.append(next(i for i in range(len(at)-1,-1,-1) if at[i]<=m.start()))
+            for m in re.finditer(FACE or (r"(?<![A-Za-z])[Ii]t should be(?![a-z'])" if SHOULD else 0) or r"(?<![A-Za-z])[Tt]hat(?:'ll be| will be|'s|s| is)?(?![a-z'])",txt,flags=re.I if FACE else 0): pos.append(next(i for i in range(len(at)-1,-1,-1) if at[i]<=m.start()))
             if len(pos)!=len(ks): print('  split',len(pos),'of',len(ks),txt[:140],flush=True); continue
             e=np.convolve(x**2,np.ones(int(.03*sr))/int(.03*sr),'same'); cuts=[0]
             env=np.sqrt(e/e.max()); starts=[0]; ends=[]; gaps=[]
@@ -98,7 +99,7 @@ if __name__=='__main__':
                 else: gaps.append(0); ends.append((a+b)//2); starts.append((a+b)//2)
             ends.append(len(x)); sim=float(emb(y)@dad); res=[]
             for i,k in enumerate(ks):
-                got=''.join(tok[pos[i]:pos[i+1] if i+1<len(pos) else None]).strip(); s=(1 if same(got)==same(PH[k]) else 0) if FACE else score(spoken(k),got); seg=x[starts[i]:ends[i]]; gap=min([9]+gaps[max(0,i-1):i+1]); edge=0 if gap>.04 else 1; z=librosa.resample(seg,orig_sr=sr,target_sr=16000); st=asr.create_stream(); st.accept_waveform(16000,np.concatenate([np.zeros(8000,'float32'),z,np.zeros(8000,'float32')])); asr.decode_stream(st); alone=st.result.text; t1=(1 if same(alone)==same(PH[k]) else 0) if FACE else score(spoken(k),alone) if re.match(r"\W*that('ll be| will be|'s|s| is)?\b",alone,flags=re.I) else 0; wps=(len((PH[k] if FACE else spoken(k)).split())+1)/(len(seg)/sr); s=t1; got=alone; ok=bool(t1>=.72 and edge<.06 and sim>.55 and 1.2<wps<6.5)
+                got=''.join(tok[pos[i]:pos[i+1] if i+1<len(pos) else None]).strip(); s=(1 if same(got)==same(PH[k]) else 0) if FACE else score(spoken(k),got); seg=x[starts[i]:ends[i]]; gap=min([9]+gaps[max(0,i-1):i+1]); edge=0 if gap>.04 else 1; z=librosa.resample(seg,orig_sr=sr,target_sr=16000); st=asr.create_stream(); st.accept_waveform(16000,np.concatenate([np.zeros(8000,'float32'),z,np.zeros(8000,'float32')])); asr.decode_stream(st); alone=st.result.text; t1=(1 if same(alone)==same(PH[k]) else 0) if FACE else score(spoken(k),alone) if re.match(r"\W*it should be\b" if SHOULD else r"\W*that('ll be| will be|'s|s| is)?\b",alone,flags=re.I) else 0; wps=(len((PH[k] if FACE else spoken(k)).split())+1)/(len(seg)/sr); s=t1; got=alone; ok=bool(t1>=.72 and edge<.06 and sim>.55 and 1.2<wps<6.5)
                 p=f'{S}/{'bank/face/'+k if FACE else OUT+'/'+slug(k)}'; old=json.load(open(p+'.json')) if os.path.exists(p+'.json') else None; new=dict(name=k,ok=ok,s=round(s,2),sim=round(sim,2),edge=round(edge,3),wps=round(wps,1),got=got,round=rnd)
                 if not old or (ok,s,sim)>(old['ok'],old['s'],old['sim']): sf.write(p+'.wav',seg,sr); json.dump(new,open(p+'.json','w'))
                 res.append(f"{'ok' if ok else 'NO'} {s:.2f} {got[7:45]}" if not ok else 'ok')

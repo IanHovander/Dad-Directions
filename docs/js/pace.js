@@ -1,6 +1,6 @@
 // When Dad speaks, and how fast the preview drives. A real drive and the preview share the same rules,
 // so every line comes at the same spot on the road in both.
-import { lead } from './narrator.js';
+import { lead, main, beats } from './narrator.js';
 export const guess = (it) => 0.2 + it.text.length * 0.056; // seconds a line takes, before its clip has loaded
 const GAP = 0.19, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -10,8 +10,8 @@ export function speeds(p) { const D = p.drive?.length ? p.drive : [{ a: 0, v: 13
 // everything he'll say after setting off, in order, with how many seconds ahead of the spot to start
 export function script(p, names, road = speeds(p)) {
   const items = []; p.steps.forEach((s, i) => {
-    if (i && s.type !== 'arrive') { const type = p.men[i - 1]?.type, fast = ['exit', 'fork', 'ramp'].includes(type), L = lead(s, names); const say = L.slice(0, names && s.name ? 2 : 1).reduce((t, x) => t + guess(x) + GAP, 0); items.push({ k: 'turn', i, d: s.d, s, fast, say, all: L.reduce((t, x) => t + guess(x) + GAP, 0), ahead: Math.max(fast ? 13 : 10, say + 3) }); if (fast) items.push({ k: 'early', i, d: s.d, s }); }
-    s.beats.forEach((b, j) => items.push({ k: 'beat', i, j, d: b.d, b, s, ahead: b.k === 'curve' ? 7 : 3 }));
+    if (i && s.type !== 'arrive') { const type = p.men[i - 1]?.type, fast = ['exit', 'fork', 'ramp'].includes(type), L = lead(s, names); const say = main(s, names).reduce((t, x) => t + guess(x) + GAP, 0); items.push({ k: 'turn', i, d: s.d, s, fast, say, all: L.reduce((t, x) => t + guess(x) + GAP, 0), ahead: Math.max(fast ? 13 : 10, say + 3) }); if (fast) items.push({ k: 'early', i, d: s.d, s }); }
+    beats(s, names, true).forEach((b, j) => items.push({ k: 'beat', i, j, d: b.d, b, s, ahead: b.k === 'curve' ? 7 : 3 }));
   });
   const T = items.filter((x) => x.k === 'turn'); let need = 0, next = null; for (let i = T.length - 1; i >= 0; i--) { const x = T[i], least = x.say + 2.5, gap = next ? (next.d - x.d) / road(x.d) : 1e9; need = Math.max(least, next ? x.all + need - gap : 0); x.ahead = Math.max(x.ahead, need); next = x; } // two turns close together: start the first one sooner
   return items;

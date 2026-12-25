@@ -4,7 +4,7 @@ import { style, addImages, gradeColor } from './mapstyle.js';
 import { I, man, catIcon } from './icons.js';
 import { profile, ft, heightAt, gradeAt } from './chart.js';
 import { Voice } from './voice.js';
-import { miles, short, lead, beats } from './narrator.js';
+import { miles, short, tell } from './narrator.js';
 import { named } from './place.js';
 import { Decode } from './decode.js';
 import { Nav } from './nav.js';
@@ -133,7 +133,7 @@ export function at(p, d) { let i = 1; while (i < p.cum.length - 1 && p.cum[i] < 
 function scrub(p, d) { if (d == null) return mark('scrub'); const c = at(p, d); if (!marks.scrub) { const e = document.createElement('div'); e.className = 'scrub'; mark('scrub', { lng: c[0], lat: c[1] }, e, 'center'); } marks.scrub.setLngLat(c); }
 export function showPlan(move) { const p = app.plan; mapReady.then(() => { if (app.plan !== p) return; drawRoute(p); drawAlts(app.plans.filter((q) => q !== p).map((q) => ({ pts: q.pts }))); if (!p) return; mark('a', p.from.me ? null : { lng: p.pts[0][0], lat: p.pts[0][1] }, dotEl(), 'center'); mark('b', p.to, pinEl('#c4441c')); if (move) fit(p.pts); }); if (p) setHash(`from=${p.from.lat.toFixed(5)},${p.from.lng.toFixed(5)},${encodeURIComponent(p.from.name)}&to=${p.to.lat.toFixed(5)},${p.to.lng.toFixed(5)},${encodeURIComponent(p.to.name)}`); }
 export const dotEl = () => { const e = document.createElement('div'); e.className = 'scrub'; e.style.borderColor = '#24503c'; return e; };
-export const lines = (s, names) => [...lead(s, names), ...beats(s, names)];
+export const lines = tell;
 export function hear(p, btn = $('hear'), names = false) { // read the whole route aloud, following along in the list
   const v = app.voice; if (btn?.dataset.on) { v.stop(); btn.dataset.on = ''; btn.innerHTML = I.play + 'Hear it'; sheet.querySelectorAll('.steps li.on').forEach((l) => l.classList.remove('on')); return; }
   if (v.mode === 'off') { v.mode = 'dad'; store.set('voice', 'dad'); } v.unlock(); v.stop(); if (btn) { btn.dataset.on = 1; btn.innerHTML = I.stop + 'Stop'; } const all = p.steps.flatMap((s, i) => lines(s, names).map((x) => ({ ...x, step: i }))); v.preload(all);

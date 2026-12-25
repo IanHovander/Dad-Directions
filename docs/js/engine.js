@@ -221,8 +221,9 @@ export class Roads {
     const lights = path.slice(0, last).map((d, i) => this.nflag[this.end(d)] & 1 ? nodeAt[i + 1] : -1).filter((x) => x >= 0).filter((x, i, q) => !i || x - q[i - 1] > 45);
     const drive = []; path.forEach((d, i) => { const e = d >> 1, v = this.len[e] / Math.max(0.1, this.secs(d)), bank = fwy(d) || link(d) || this.cls[e] <= TRUNK, p = drive[drive.length - 1]; if (fl(d, FERRY)) drive.push({ a: nodeAt[i], v: 0 }); else if (!p || Math.abs(p.v - v) > 0.5 || p.bank !== bank) drive.push({ a: nodeAt[i], v, bank }); });
     const ld = path[last], side = b.m < 4 || b.sq < 0.5 ? null : (ld & 1 ? -b.side : b.side) > 0 ? 'left' : 'right';
-    const out = a.m < 8 || a.sq < 0.6 ? null : (path[0] & 1 ? -a.side : a.side) > 0 ? 'left' : 'right'; // which way you pull out onto the road
-    return { dist: D, secs, pts, cum, pd, pe, out, outBy: a.m, men: men.map(({ i, to, ...m }) => m), spans, lights, drive, side, first: nm(path[0]), last: nm(ld), firstHeading: head(pts.slice(0, 12).map((p) => [p[0] * 1e5, p[1] * 1e5]), 40), via: this.via(path) };
+    let out = a.m < 8 || a.sq < 0.6 ? null : (path[0] & 1 ? -a.side : a.side) > 0 ? 'left' : 'right'; const p100 = pts.slice(0, 12).map((p) => [p[0] * 1e5, p[1] * 1e5]), firstHeading = head(p100, 40); // which way you pull out onto the road
+    if (out) { const turn = ((firstHeading - head(p100, 3)) % 360 + 540) % 360 - 180 + (out === 'right' ? 90 : -90); if (Math.abs(turn) < 32) out = null; else if (Math.abs(turn) < 180) out = turn > 0 ? 'right' : 'left'; } // the road bends right at the driveway, so go by where it's heading
+    return { dist: D, secs, pts, cum, pd, pe, out, outBy: a.m, men: men.map(({ i, to, ...m }) => m), spans, lights, drive, side, first: nm(path[0]), last: nm(ld), firstHeading, via: this.via(path) };
   }
   turnBend(d) { const e = d >> 1, i = this.hF[e] * 2, o = (this.hT[e] * 2 + 180) % 360, t = ((o - i) % 360 + 540) % 360 - 180; return d & 1 ? -t : t; }
   // where you'd be m metres after taking this edge and then carrying straight on

@@ -80,6 +80,12 @@ NUM = {2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eig
 for k, t in {**FAR, **{f'mi{n}': f'{w} miles' for n, w in NUM.items()}}.items(): add('dist.' + k, *([] if k in ('mi1h', 'mi033') else [f"Go about {t}."]), *([f"You'll go about {t}."] if k in ('mi033', 'mi05', 'mi075', 'mi1', 'mi1h', 'mi2') else [])) # some only came out clean one way
 for k, t in {'mi025': 'a quarter mile', 'mi05': 'half a mile', 'mi1': 'a mile'}.items(): add('more.' + k, *([] if k == 'mi025' else [f"Go about {t} more."]), *([f"It's about {t} more."] if k == 'mi025' else []))
 for n in (2, 5, 10): add(f'more.mi{n}', f"Go about {NUM[n]} more miles.")
+# when only the end of a stretch is flat: "You'll go down the hill, and about two miles later, when it's pretty flat, it'll be on your right."
+add('gist.down', "You'll go down the hill."); add('gist.up', "You'll go up the hill.")
+LATER = {'mi033': 'a third of a mile', 'mi05': 'half a mile', 'mi075': 'three quarters of a mile', 'mi1': 'a mile', 'mi1h': 'a mile and a half', **{f'mi{n}': f'{NUM[n]} miles' for n in (2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 50, 60)}}
+for k, t in LATER.items(): add('later.' + k, f"And about {t} later, when it's pretty flat,")
+for d in ('left', 'right'): add('close.' + d, f"you'll take a {d}."); add('there.' + d, f"it'll be on your {d}.")
+add('close.exit', "you'll take the exit."); add('there', "it'll be right there.")
 add('ramp.straight', "Then you'll get on the freeway.")
 add('uturn', "Turn yourself around, and go back the other way.")
 add('ferry', "Then you get on the ferry. This part's real flat.")

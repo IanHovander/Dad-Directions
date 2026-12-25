@@ -1,5 +1,5 @@
 // Keeps the app, roads and voice on the phone so it still works with a weak signal.
-const V = 'ubw-5', TILES = 'ubw-dem-1';
+const V = 'ubw-6', TILES = 'ubw-dem-1';
 const CORE = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'vendor/maplibre-gl.css', 'vendor/maplibre-gl.mjs', 'vendor/maplibre-gl-worker.mjs', 'vendor/pmtiles.mjs', 'vendor/maplibre-contour.js', 'vendor/overpass.woff2', 'voice/phrases.json', 'voice/clips.json', 'voice/roads.json', ...['app', 'chart', 'decode', 'engine', 'icons', 'mapstyle', 'narrator', 'nav', 'voice', 'worker'].map((f) => `js/${f}.js`), ...['roads', 'places', 'addr'].map((f) => `data/${f}.bin.gz`)];
 self.addEventListener('install', (e) => e.waitUntil((async () => { const c = await caches.open(V); await c.addAll(CORE); self.skipWaiting(); try { const ids = await (await fetch('voice/clips.json')).json(); for (let i = 0; i < ids.length; i += 8) await c.addAll(ids.slice(i, i + 8).map((x) => `voice/${x}.mp3`)); } catch {} })()));
 self.addEventListener('activate', (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== V && k !== TILES) await caches.delete(k); await clients.claim(); })()));

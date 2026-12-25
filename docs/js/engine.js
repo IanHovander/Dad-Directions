@@ -91,7 +91,7 @@ export class Roads {
             const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (L * L))), px = ax + dx * t, py = ay + dy * t; let d = Math.hypot(px, py), pen = this.flag[e] & PRIV ? 8 : 0;
             const seg = Math.atan2(dx, dy) * 180 / Math.PI;
             if (heading != null) { let df = Math.abs(((seg - heading) % 360 + 540) % 360 - 180); if (this.flag[e] & BW) df = Math.min(df, 180 - df); pen += df * 0.25; }
-            if (!best || d + pen < best.d) best = { e, d: d + pen, m: d, off: acc + L * t, side: Math.sign(dx * -ay - dy * -ax), lng: (X + px * 1e5 / KX) / 1e5, lat: (Y + py * 1e5 / KY) / 1e5, seg };
+            if (!best || d + pen < best.d) best = { e, d: d + pen, m: d, off: acc + L * t, side: Math.sign(dx * -ay - dy * -ax), sq: Math.abs(dx * -ay - dy * -ax) / (L * Math.hypot(px, py) || 1e-6), lng: (X + px * 1e5 / KX) / 1e5, lat: (Y + py * 1e5 / KY) / 1e5, seg };
             acc += L;
           }
           if (best && best.e === e && !best.f) { best.f = Math.max(0, Math.min(1, best.off / (acc || 1))); }
@@ -192,11 +192,13 @@ export class Roads {
       add(i, { type: 'turn', dir: t < 0 ? 'left' : 'right', sharp: at > 135, ctl: ctl(i) });
     }
     for (const m of men) if (m.type === 'turn') m.beyond = this.beyond(path[m.i], path[m.i + 1]);
+    for (const m of men) if (!m.name && !m.ref && /exit|fork|ramp/.test(m.type)) for (let k = m.i + 1, L = 0; k <= last && L < 1500; L += this.len[path[k] >> 1], k++) if (!link(path[k]) && (nm(path[k]) || rf(path[k]))) { m.toward = nm(path[k]) || rf(path[k]); break; } // what the ramp leads to
     const spans = []; path.forEach((d, i) => { const k = fl(d, FERRY) ? 'ferry' : fl(d, TUNNEL) ? 'tunnel' : fl(d, BRIDGE) ? 'bridge' : null; if (k && i < last + 1) { const s = nodeAt[i], x = i < last ? nodeAt[i + 1] : D, pr = spans[spans.length - 1]; if (pr && pr.k === k && s - pr.b < 60) pr.b = x; else spans.push({ k, a: s, b: x }); } });
     const lights = path.slice(0, last).map((d, i) => this.nflag[this.end(d)] & 1 ? nodeAt[i + 1] : -1).filter((x) => x >= 0).filter((x, i, q) => !i || x - q[i - 1] > 45);
     const drive = []; path.forEach((d, i) => { const e = d >> 1, v = this.len[e] / Math.max(0.1, this.secs(d)), bank = fwy(d) || link(d) || this.cls[e] <= TRUNK, p = drive[drive.length - 1]; if (fl(d, FERRY)) drive.push({ a: nodeAt[i], v: 0 }); else if (!p || Math.abs(p.v - v) > 0.5 || p.bank !== bank) drive.push({ a: nodeAt[i], v, bank }); });
     const ld = path[last], side = b.m < 4 ? null : (ld & 1 ? -b.side : b.side) > 0 ? 'left' : 'right';
-    return { dist: D, secs, pts, cum, pd, pe, men: men.map(({ i, to, ...m }) => m), spans, lights, drive, side, first: nm(path[0]), last: nm(ld), firstHeading: head(pts.slice(0, 12).map((p) => [p[0] * 1e5, p[1] * 1e5]), 40), via: this.via(path) };
+    const out = a.m < 8 || a.sq < 0.6 ? null : (path[0] & 1 ? -a.side : a.side) > 0 ? 'left' : 'right'; // which way you pull out onto the road
+    return { dist: D, secs, pts, cum, pd, pe, out, outBy: a.m, men: men.map(({ i, to, ...m }) => m), spans, lights, drive, side, first: nm(path[0]), last: nm(ld), firstHeading: head(pts.slice(0, 12).map((p) => [p[0] * 1e5, p[1] * 1e5]), 40), via: this.via(path) };
   }
   turnBend(d) { const e = d >> 1, i = this.hF[e] * 2, o = (this.hT[e] * 2 + 180) % 360, t = ((o - i) % 360 + 540) % 360 - 180; return d & 1 ? -t : t; }
   // where you'd be m metres after taking this edge and then carrying straight on

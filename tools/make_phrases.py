@@ -6,6 +6,12 @@ def add(k, *v):
     for i, t in enumerate(v): P[f'{k}.{i+1}'] = t
 add('start', "Okay. From where you are, just start heading out.", "Alright. From here, just keep going.")
 add('start.home', "From the house here, just keep going.")
+for d in ('left', 'right'):
+    add('start.' + d, f"Okay. Just go out to the {d}.", f"Alright. You'll head out to the {d}.")
+    add('start.home.' + d, f"From the house here, just go out to the {d}.")
+for k, d in dict(n='north', ne='northeast', e='east', se='southeast', s='south', sw='southwest', w='west', nw='northwest').items():
+    add('start.face.' + k, f"Okay. You'll want to head {d}.", f"Alright. From where you are, you'll be facing {d}.")
+    add('face.' + k, f"You'll be facing {d}.", f"You'll be heading {d}.")
 add('dip.s', "You'll go down a slight little dip, and back up.", "There's a little dip there, and then you come back up.", "It'll dip down just a little, and come right back up.")
 add('dip.b', "You'll go way down, and then right back up the other side.", "Then you go down a big hill, and back up the other side.")
 add('bump.s', "You'll go over a slight little rise, and back down.", "It goes up just a little, and then back down.")
@@ -70,9 +76,6 @@ add('offferry', "Get off the ferry, and just keep going.")
 add('arrive', "And then you'll see it. You're there.")
 add('far.up', "If you start going up, you went too far.", "If it starts going uphill again, you missed it.")
 add('far.down', "If you start going down, you went too far.", "If it starts going downhill, you missed it.")
-add('end.higher', "You're a lot higher up than where you started.")
-add('end.lower', "You're a lot lower down than where you started.")
-add('end.same', "It's about as high up as where you started.")
 add('miss', "You missed it. That's alright. Just keep going.", "You missed it. Hang on a second.")
 add('miss.up', "You went too far. You shouldn't be going up.")
 add('miss.down', "You went too far. You shouldn't be going down.")

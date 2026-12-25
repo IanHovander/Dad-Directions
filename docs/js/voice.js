@@ -1,6 +1,6 @@
 // Plays Dad's lines in order. Falls back to the phone's own voice for any line without a clip.
 export class Voice {
-  constructor() { this.mode = 'dad'; this.q = []; this.busy = false; this.buf = new Map(); this.clips = new Set(); this.token = 0; this.ready = fetch('voice/clips.json').then((r) => (r.ok ? r.json() : [])).then((a) => { this.clips = new Set(a); }).catch(() => {}); }
+  constructor() { this.mode = 'dad'; this.q = []; this.busy = false; this.buf = new Map(); this.clips = new Set(); this.token = 0; this.ready = Promise.all([['clips', ''], ['roads', 'road/']].map(([f, at]) => fetch(`voice/${f}.json`).then((r) => (r.ok ? r.json() : [])).then((a) => { for (const x of a) this.clips.add(at + x); }).catch(() => {}))); }
   unlock() { // browsers only allow sound after a tap
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
     if (!this.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (C) this.ctx = new C(); } if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});

@@ -70,12 +70,28 @@ function context(P, d, prevD, beyond, look = 700) { // what is the hill doing wh
   if (hi - h > 22 && h - lo < 8) return L > 100 && more > -8 ? 'bottom' : 'plain'; if (h - lo > 22 && hi - h < 8 && more < 8) return 'top';
   if ((hi - h > 14 || h - lo > 14) && Math.abs(g) < 1.4) return 'flat'; return 'plain';
 }
-const r10 = (x) => Math.max(10, Math.round(Math.abs(x) / 10) * 10).toLocaleString('en-US');
 export const miles = (m) => (m < 160 ? Math.max(50, Math.round(m * FT / 50) * 50) + ' ft' : (m / MI).toFixed(m < 16000 ? 1 : 0) + ' mi');
 const SHORT = [[/\bNortheast\b/g, 'NE'], [/\bNorthwest\b/g, 'NW'], [/\bSoutheast\b/g, 'SE'], [/\bSouthwest\b/g, 'SW'], [/\bNorth\b/g, 'N'], [/\bSouth\b/g, 'S'], [/\bEast\b/g, 'E'], [/\bWest\b/g, 'W'], [/\bStreet\b/g, 'St'], [/\bAvenue\b/g, 'Ave'], [/\bRoad\b/g, 'Rd'], [/\bBoulevard\b/g, 'Blvd'], [/\bDrive\b/g, 'Dr'], [/\bPlace\b/g, 'Pl'], [/\bLane\b/g, 'Ln'], [/\bCourt\b/g, 'Ct'], [/\bParkway\b/g, 'Pkwy'], [/\bHighway\b/g, 'Hwy']];
 export const short = (s) => SHORT.reduce((q, [a, b]) => q.replace(a, b), s || '');
 
-export function narrate(route, { phrases, fromHome = false, destination = 'your spot' } = {}) {
+// the way people here say it: "405", "520", "Highway 202", or just the street name
+const FWY = { 'I-405': '405', 'I-705': '705', 'SR 520': '520', 'SR 522': '522', 'SR 167': '167' }, sayRef = (r) => FWY[r] || r.replace(/^(SR|US) /, 'Highway ');
+export function roadName(m) {
+  const num = /^(?:State Route|State Highway|Washington State Route|US Highway|U\.?S\.? Route|Interstate|SR|US|I)[ -](\d+)/i, clean = (s) => { const x = s && num.exec(s); return x ? sayRef(/^i/i.test(s) ? 'I-' + x[1] : 'SR ' + x[1]) : short(s || ''); };
+  return /exit|fork|ramp/.test(m.type) ? (m.ref ? sayRef(m.ref) : clean(m.name || m.toward)) : clean(m.name) || (m.ref ? sayRef(m.ref) : '');
+}
+
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// what he says at a turn, with or without which road it is
+export const lead = (s, names) => (names && s.name && s.lead.length ? [s.lead[0], s.name, ...s.lead.slice(1)] : s.lead);
+// north, south, east, west when it's close to one, otherwise in between
+export const compass = (h) => { h = (h % 360 + 360) % 360; const q = Math.round(h / 90), off = Math.abs(h - q * 90); return off <= 27 ? 'nesw'[q % 4] : ['ne', 'se', 'sw', 'nw'][Math.floor(h / 90) % 4]; };
+function headingOver(route, a, b) { // compass bearing of the road between two distances, or null if it bends
+  const at = (d) => { let lo = 1, hi = route.cum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (route.cum[m] < d) lo = m + 1; else hi = m; } const t = Math.max(0, Math.min(1, (d - route.cum[lo - 1]) / ((route.cum[lo] - route.cum[lo - 1]) || 1))), p = route.pts[lo - 1], q = route.pts[lo]; return [(p[0] + (q[0] - p[0]) * t) * 75060, (p[1] + (q[1] - p[1]) * t) * 110950]; };
+  const x = at(a), y = at((a + b) / 2), z = at(b), h = (p, q) => Math.atan2(q[0] - p[0], q[1] - p[1]) * 180 / Math.PI; return Math.abs(((h(y, z) - h(x, y)) % 360 + 540) % 360 - 180) > 24 ? null : h(x, z);
+}
+
+export function narrate(route, { phrases, fromHome = false, moving = false, onRoad = false, rnd = Math.random } = {}) {
   const P = smooth(route), used = {}, count = {}; for (const k in phrases) { const b = k.replace(/\.\d+$/, ''); count[b] = (count[b] || 0) + 1; }
   const say = (k) => { const n = count[k]; if (!n) throw new Error('no phrase ' + k); used[k] = (used[k] ?? (Math.round(route.dist) + k.length) % n - 1) + 1; const id = `${k}.${used[k] % n + 1}`; return { id, text: phrases[id] }; };
   const men = route.men.slice(), steps = [], bends = curves(route, P); let lastFar = -9, lastTip = -9, leans = 0;
@@ -104,28 +120,24 @@ export function narrate(route, { phrases, fromHome = false, destination = 'your 
   };
   const climb = (a, b) => { let u = 0, w = 0; for (let x = a + P.st; x <= b; x += P.st) { const e = P.at(x) - P.at(x - P.st); if (e > 0) u += e; else w -= e; } return { up: u, down: w }; };
   const push = (o, i) => { const a = i < 0 ? 0 : men[i].d, b = i + 1 < men.length ? men[i + 1].d : route.dist; o.beats = leg(i); o.d = a; o.len = b - a; o.elev = P.at(a); Object.assign(o, climb(a, b)); steps.push(o); };
-  push({ type: 'start', dir: 'straight', lead: [say(fromHome ? 'start.home' : 'start')], road: short(route.first) }, -1);
+  // which way to pull out: "just go out to the left", or "you'll be facing east", or both
+  const way = compass(route.firstHeading), out = onRoad ? null : route.out, any = (k) => { const x = `${k}.${1 + Math.floor(rnd() * count[k])}`; return { id: x, text: phrases[x] }; }, dice = rnd(); let lastFace = -1;
+  const begin = moving ? [say('start')] : !out ? (fromHome ? [say('start.home'), any('face.' + way)] : [any('start.face.' + way)]) : dice < 0.25 ? (fromHome ? [say('start.home'), any('face.' + way)] : [any('start.face.' + way)]) : [any((fromHome ? 'start.home.' : 'start.') + out), ...(dice < 0.6 ? [any('face.' + way)] : [])];
+  push({ type: 'start', dir: out || 'straight', lead: begin, said: moving ? '' : roadName({ type: 'turn', name: route.first }) }, -1);
   men.forEach((m, i) => {
     const prevD = i ? men[i - 1].d : 0, lead = []; let ctx = 'plain';
     if (m.type === 'turn') { ctx = context(P, m.d, prevD, m.beyond); if (ctx === 'plain' && !m.sharp && bendBefore(m.d, prevD, 230)) ctx = 'curve'; lead.push(m.sharp ? say('turn.sharp.' + m.dir) : say(`turn.${ctx}.${m.ctl || 'none'}.${m.dir}`)); const nd = i + 1 < men.length ? men[i + 1].d : route.dist, g = nd - m.d > 110 ? (P.at(m.d + 110) - P.at(m.d + 20)) / FT / 90 * 100 : 0;
       const tip = Math.abs(g) > 3.4 && i - lastTip > 1 && !(g > 0 ? ['up', 'top'] : ['down', 'bottom']).includes(ctx), far = m.beyond && i - lastFar > 1 && !m.sharp && (ctx === 'plain' || ctx === 'flat' || ctx === 'curve' || (ctx === 'bottom' && m.beyond.rise > 0) || (ctx === 'top' && m.beyond.rise < 0)) && Math.abs(m.beyond.rise) >= 12;
       if (tip && (!far || Math.abs(g) > 5)) { lead.push(say(g > 0 ? 'tip.up' : 'tip.down')); lastTip = i; } // what the turn feels like
-      else if (far) { lead.push(say(m.beyond.rise > 0 ? 'far.up' : 'far.down')); lastFar = i; } }
+      else if (far) { lead.push(say(m.beyond.rise > 0 ? 'far.up' : 'far.down')); lastFar = i; }
+      else if (nd - m.d > 140 && i - lastFace > 1 && rnd() < 0.2) { const h = headingOver(route, m.d + 25, m.d + 130); if (h != null) { lead.push(any('face.' + compass(h))); lastFace = i; } } }
     else if (m.type === 'exit') { ctx = context(P, m.d, prevD, null, 1500); if (ctx === 'plain' && bendBefore(m.d, prevD, 600)) ctx = 'curve'; lead.push(m.dir === 'left' ? say('exit.left') : say('exit.' + ctx)); }
     else if (m.type === 'fork') lead.push(say('fork.' + m.dir)); else if (m.type === 'ramp') lead.push(say('ramp.' + m.dir)); else lead.push(say(m.type));
-    push({ type: m.type, dir: m.dir, ctl: m.ctl, ctx, lead, road: m.ref || short(m.name) }, i);
+    push({ type: m.type, dir: m.dir, ctl: m.ctl, ctx, lead, said: /ferry|uturn/.test(m.type) ? '' : roadName(m) }, i);
   });
-  const h0 = P.at(0), h1 = P.at(route.dist), df = h1 - h0; const end = { type: 'arrive', dir: route.side || 'straight', lead: [say(route.side ? 'arrive.' + route.side : 'arrive'), say(df > 50 ? 'end.higher' : df < -50 ? 'end.lower' : 'end.same')], beats: [], d: route.dist, len: 0, elev: h1, up: 0, down: 0, road: destination }; steps.push(end);
-  for (const s of steps) { s.dad = [...s.lead, ...s.beats].map((x) => x.text).join(' '); s.plain = plain(s, destination); }
+  const h0 = P.at(0), h1 = P.at(route.dist); const end = { type: 'arrive', dir: route.side || 'straight', lead: [say(route.side ? 'arrive.' + route.side : 'arrive')], beats: [], d: route.dist, len: 0, elev: h1, up: 0, down: 0 }; steps.push(end);
+  let lastSaid = ''; for (const s of steps) if (s.said) { if (s.said === lastSaid && s.type === 'fork') s.said = ''; else lastSaid = s.said; if (s.said) s.name = { id: 'road/' + slug(s.said), text: `That's ${s.said}.` }; } // which road that is
+  for (const s of steps) { s.named = [...lead(s, true), ...s.beats].map((x) => x.text).join(' '); s.dad = [...s.lead, ...s.beats].map((x) => x.text).join(' '); }
   let hi = 0, lo = 0; for (let i = 1; i < P.n; i++) { if (P.h[i] > P.h[hi]) hi = i; if (P.h[i] < P.h[lo]) lo = i; }
   return { steps, P, total: climb(0, route.dist), high: { d: hi * P.st, h: P.h[hi] }, low: { d: lo * P.st, h: P.h[lo] }, start: h0, end: h1 };
-}
-
-// the "elevation as a supplement" version: street names plus feet
-function plain(s, destination) {
-  const on = s.road ? ` onto ${s.road}` : '', at = s.ctl === 'light' ? ' at the light' : s.ctl === 'stop' ? ' at the stop sign' : '', W = { bottom: 'At the bottom of the hill, ', top: 'At the top of the hill, ', up: 'Partway up the hill, ', down: 'Partway down the hill, ', flat: 'Where it flattens out, ', curve: 'Where it straightens out, ' }[s.ctx] || '';
-  const cap = (x) => x[0].toUpperCase() + x.slice(1); let t;
-  if (s.type === 'start') t = s.road ? `Start on ${s.road}` : 'Start driving'; else if (s.type === 'turn') t = cap(`${W}turn ${s.dir}${at}${on}`); else if (s.type === 'exit') t = cap(`${W}take the exit${s.dir === 'left' ? ' on the left' : ''}${s.road ? ' for ' + s.road : ''}`); else if (s.type === 'ramp') t = `${s.dir === 'straight' ? 'Get' : cap(s.dir) + ' turn'} onto ${s.road || 'the freeway'}`; else if (s.type === 'fork') t = `Keep ${s.dir === 'middle' ? 'to the middle' : s.dir}${s.road ? ' for ' + s.road : ''}`; else if (s.type === 'uturn') t = `Make a U-turn${at}`; else if (s.type === 'ferry') t = `Board the ${s.road || 'ferry'}`; else if (s.type === 'offferry') t = `Drive off the ferry${on}`; else t = `Arrive at ${destination}${s.dir !== 'straight' ? ', on the ' + s.dir : ''}`;
-  const e = s.beats.map((b) => { const r = r10(b.rise || 0), k = b.k; if (/^up/.test(k)) return `climb ${r} ft`; if (/^down/.test(k)) return `drop ${r} ft`; if (/^dip/.test(k)) return `dip ${r10(b.mid)} ft and come back up`; if (/^bump/.test(k)) return `go over a ${r10(b.mid)} ft rise`; if (k === 'curve') return b.turns > 2 ? 'follow the curves' : b.turns === 2 ? `curve ${b.dir}, then back ${b.dir === 'left' ? 'right' : 'left'}` : `${b.loop ? 'loop' : 'curve'} ${b.dir}${{ dip: ` through a ${r10(b.mid)} ft dip`, over: ` over a ${r10(b.mid)} ft rise`, up: `, climbing ${r} ft`, down: `, dropping ${r} ft` }[b.hill] || ''}`; if (k === 'flat') return 'level out'; if (k === 'roll') return 'roll up and down'; if (k === 'tunnel') return 'go through the tunnel'; if (k === 'bridge') return 'cross the bridge'; return null; }).filter(Boolean);
-  const u = e.filter((x, i) => x !== e[i - 1]); return t + '.' + (u.length ? ' ' + cap(u.length > 1 ? u.slice(0, -1).join(', ') + ', then ' + u[u.length - 1] : u[0]) + '.' : '');
 }

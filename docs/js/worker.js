@@ -17,7 +17,7 @@ function init() {
 const snap = (p, h) => R.snap(p.lng, p.lat, h);
 function plan(a, b, mode, o = {}) {
   const A = snap(a, o.heading), B = snap(b); if (!A || !B) return null; const r = R.route(A, B, mode, o.heading ?? null); if (!r) return null;
-  const n = narrate(r, { phrases, fromHome: !!o.fromHome, destination: b.name || 'your spot' }); const P = n.P; const { ...route } = r; delete route.pd; delete route.pe;
+  const n = narrate(r, { phrases, fromHome: !!o.fromHome, moving: o.heading != null, onRoad: !!a.me && A.m < 25 }); const P = n.P; const { ...route } = r; delete route.pd; delete route.pe;
   return { ...route, mode, steps: n.steps, prof: { h: P.h, st: P.st }, total: n.total, high: n.high, low: n.low, start: n.start, end: n.end, from: a, to: b };
 }
 // how recognisable is this route from its hills alone? 0..1

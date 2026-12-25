@@ -88,11 +88,15 @@ export function roadName(m) {
   return /exit|fork|ramp/.test(m.type) ? (m.ref ? sayRef(m.ref) : clean(m.name || m.toward)) : clean(m.name) || (m.ref ? sayRef(m.ref) : '');
 }
 
+// the last thing he says: how much higher or lower than the start, or how high above sea level when that's about the same
+const FEET = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000, 1200, 1500, 1800, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500];
+export const ending = (change, height) => { const near = (h) => FEET.reduce((a, b) => (Math.abs(b - h) < Math.abs(a - h) ? b : a)); return Math.abs(change) >= 40 ? `end.${change > 0 ? 'up' : 'down'}${near(Math.abs(change))}` : height < 25 ? 'end.sea0' : 'end.sea' + near(height); };
+
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 // what he says at a turn, with or without which road it is
 // "Just keep going" runs on into what comes next, so there the name waits until he's said which way he's facing
 const runsOn = (s) => s.lead.length > 1 && /^start(\.home)?\.\d$/.test(s.lead[0].id);
-export const lead = (s, names) => (names && s.place ? [...s.lead, s.place] : names && s.name && runsOn(s) ? [...s.lead, s.name] : names && (s.name || s.num) && s.lead.length ? [...(s.num && s.short ? [] : [s.lead[0]]), ...(s.num ? [s.num] : []), ...(s.name ? [s.name] : []), ...s.lead.slice(1)] : s.lead);
+export const lead = (s, names) => (s.last ? [...s.lead, ...(names && s.place ? [s.place] : []), s.last] : names && s.name && runsOn(s) ? [...s.lead, s.name] : names && (s.name || s.num) && s.lead.length ? [...(s.num && s.short ? [] : [s.lead[0]]), ...(s.num ? [s.num] : []), ...(s.name ? [s.name] : []), ...s.lead.slice(1)] : s.lead);
 // the part he has to get out before the turn
 export const main = (s, names) => { const L = lead(s, names); return runsOn(s) ? L : L.slice(0, L.length - Math.max(0, s.lead.length - 1)); };
 // what he says between turns: with names on, how far it is, then the hills coming up to the next turn. "Half a mile more" only makes sense while driving
@@ -111,7 +115,7 @@ function headingOver(route, a, b) { // compass bearing of the road between two d
   const x = at(a), y = at((a + b) / 2), z = at(b), h = (p, q) => Math.atan2(q[0] - p[0], q[1] - p[1]) * 180 / Math.PI; return Math.abs(((h(y, z) - h(x, y)) % 360 + 540) % 360 - 180) > 24 ? null : h(x, z);
 }
 
-export function narrate(route, { phrases, fromHome = false, moving = false, onRoad = false, every = false, should = new Set(), places = new Set(), to = null, toHome = false, rnd = Math.random } = {}) {
+export function narrate(route, { phrases, fromHome = false, moving = false, onRoad = false, every = false, should = new Set(), places = new Set(), to = null, toHome = false, began = null, rnd = Math.random } = {}) {
   const P = smooth(route), used = {}, count = {}; for (const k in phrases) { const b = k.replace(/\.\d+$/, ''); count[b] = (count[b] || 0) + 1; }
   const say = (k) => { const n = count[k]; if (!n) throw new Error('no phrase ' + k); used[k] = (used[k] ?? (Math.round(route.dist) + k.length) % n - 1) + 1; const id = `${k}.${used[k] % n + 1}`; return { id, text: phrases[id] }; };
   const men = route.men.slice(), steps = [], bends = curves(route, P); let lastFar = -9, lastTip = -9, leans = 0;
@@ -171,7 +175,8 @@ export function narrate(route, { phrases, fromHome = false, moving = false, onRo
     const num = m.exit && { id: 'exit/' + m.exit.toLowerCase(), text: `You'll take exit ${m.exit}.` };
     push({ type: m.type, ...(num ? { num, short: m.type === 'exit' && m.dir !== 'left' && /plain|up|down/.test(ctx) } : {}), dir: m.dir, ctl: m.ctl, ctx, lead, said: /ferry|uturn/.test(m.type) ? '' : roadName(m) }, i);
   });
-  const h0 = P.at(0), h1 = P.at(route.dist); const end = { type: 'arrive', dir: route.side || 'straight', lead: [say(route.side ? 'arrive.' + route.side : 'arrive')], beats: [], dist: [], d: route.dist, len: 0, elev: h1, up: 0, down: 0 }; steps.push(end);
+  const h0 = began ?? P.at(0), h1 = P.at(route.dist); // after a missed turn, "where you started" is still where the trip began
+  const end = { type: 'arrive', dir: route.side || 'straight', lead: [say(route.side ? 'arrive.' + route.side : 'arrive')], beats: [], dist: [], d: route.dist, len: 0, elev: h1, up: 0, down: 0, last: say(ending(h1 - h0, h1)) }; steps.push(end);
   const spot = every ? '' : toHome ? "You're home" : named(to) ? placeName(to.name) : ''; if (spot && places.has(placeSlug(spot))) end.place = { id: 'place/' + placeSlug(spot), text: spot + '.' }; // "that's it. Best Wok." Only names he's recorded, and never in the game, where it's the answer
   steps.forEach((s, i) => { // only the end of the stretch is flat: say what comes before it, and how far along that is
     const n = steps[i + 1], f = s.beats.find((x) => x.here), key = 'later.' + s.dist[0]?.id.split('.')[1]; if (!n || !f || !count[key] || n.type === 'ferry' || (n.ctx || 'plain') !== 'plain' || s.beats.some((x) => x !== f && x.k !== 'lights')) return;

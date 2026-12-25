@@ -91,6 +91,15 @@ add('uturn', "Turn yourself around, and go back the other way.")
 add('ferry', "Then you get on the ferry. This part's real flat.")
 add('offferry', "Get off the ferry, and just keep going.")
 add('arrive', "And then you'll see it. You're there.")
+# after "that's it": how much higher or lower than the start, or how high above sea level when that's about the same
+TENS = ' ten twenty thirty forty fifty sixty'.split(' '); ONES = ' one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen'.split(' ')
+def feet(n): # "one hundred and fifty", "twelve hundred", "twenty five hundred". Not "a hundred": "about a hundred" sounds like "about eight hundred"
+    if n < 100: return TENS[n // 10]
+    if n % 1000 == 0: return ONES[n // 1000] + ' thousand'
+    h = n // 100; h = ONES[h] if h < 19 else f'{TENS[h // 10]} {ONES[h % 10]}'; return h + ' hundred' + (' and fifty' if n % 100 else '')
+UP = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000, 1200, 1500, 1800, *range(2000, 6501, 500)]
+for n in UP: add(f'end.up{n}', f"Now you're about {feet(n)} feet higher than where you started."); add(f'end.down{n}', f"Now you're about {feet(n)} feet lower than where you started."); add(f'end.sea{n}', f"Now you're about {feet(n)} feet above sea level.")
+add('end.sea0', "Now you're right down at sea level.")
 add('far.up', "If you start going up, you went too far.", "If it starts going uphill again, you missed it.")
 add('far.down', "If you start going down, you went too far.", "If it starts going downhill, you missed it.")
 add('miss', "You missed it. That's alright. Just keep going.", "You missed it. Hang on a second.")

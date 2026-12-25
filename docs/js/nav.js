@@ -34,7 +34,7 @@ export class Nav {
   }
   async reroute(P) { // Dad notices you missed it
     this.busy = true; const h = await ask('height', { lng: P[0], lat: P[1] }).catch(() => null), want = heightAt(this.p.prof, this.d), df = h ? h.h - want : 0, T = this.app.voice; const say = df > 18 ? { id: 'miss.up.1', text: "You went too far. You shouldn't be going up." } : df < -18 ? { id: 'miss.down.1', text: "You went too far. You shouldn't be going down." } : { id: 'miss.1', text: "You missed it. That's alright. Just keep going." };
-    const p = await ask('plan', { lng: P[0], lat: P[1], name: 'Your location', me: 1 }, this.p.to, this.p.mode, { heading: this.v > 2 ? this.hdg : null, toHome: this.p.toHome }).catch(() => null); this.busy = false; this.off = 0; if (!this.on || !p) return; T.say([say], { interrupt: true }); $('navdad').textContent = say.text; this.app.plan = p; this.app.plans = [p]; const first = p.steps[0]; first.lead = []; this.load(p);
+    const p = await ask('plan', { lng: P[0], lat: P[1], name: 'Your location', me: 1 }, this.p.to, this.p.mode, { heading: this.v > 2 ? this.hdg : null, toHome: this.p.toHome, began: this.p.start }).catch(() => null); this.busy = false; this.off = 0; if (!this.on || !p) return; T.say([say], { interrupt: true }); $('navdad').textContent = say.text; this.app.plan = p; this.app.plans = [p]; const first = p.steps[0]; first.lead = []; this.load(p);
   }
   moved() {
     const p = this.p, real = this.demo ? this.road(this.d) : this.v, v = Math.max(real, 5), T = this.app.voice, named = this.app.names; const end = p.steps[p.steps.length - 1], left = p.dist - this.d;

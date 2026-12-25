@@ -164,6 +164,7 @@ export class Roads {
       const p = path[i], o = path[i + 1], n = this.end(p);
       if (fl(o, FERRY) && !fl(p, FERRY)) { let k = i + 1; while (k < last && fl(path[k + 1], FERRY)) k++; add(i, { type: 'ferry', dir: 'straight', to: i + 1 }); i = k - 1 > i ? k - 1 : i; continue; }
       if (fl(p, FERRY)) { if (!fl(o, FERRY)) add(i, { type: 'offferry', dir: 'straight' }); continue; }
+      if (o === (p ^ 1)) { add(i, { type: 'uturn', dir: 'left' }); continue; }
       if (this.deg[n] <= 2) continue;
       const t = this.turn(p, o), at = Math.abs(t); let alts = []; for (let k = this.aOff[n]; k < this.aOff[n + 1]; k++) { const x = this.adj[k]; if (x !== o && x >> 1 !== p >> 1) alts.push({ x, t: this.turn(p, x) }); }
       if (!alts.length && at < 60) continue;
@@ -171,7 +172,7 @@ export class Roads {
       if (link(o) && !link(p) && !fwy(p) && ferryAhead(i + 1)) { if (at > 45) add(i, { type: 'turn', dir: t < 0 ? 'left' : 'right', ctl: ctl(i) }); continue; }
       if (link(o) && !link(p)) {
         const k = nextFwy(i + 1);
-        if (fwy(p) || (this.cls[p >> 1] <= TRUNK && at < 40)) { add(i, { type: 'exit', dir: t < 0 && alts.some((q) => q.t > t) && !alts.some((q) => q.t < t) ? 'left' : 'right', to: k > 0 ? k : i + 1, toFwy: k > 0 }); continue; }
+        if (fwy(p) || (this.cls[p >> 1] <= TRUNK && at < 40)) { const main = alts.filter((q) => !link(q.x)).sort((x, y) => Math.abs(x.t) - Math.abs(y.t))[0]; add(i, { type: 'exit', dir: main && this.leftOf(p, o, main.x) ? 'left' : 'right', to: k > 0 ? k : i + 1, toFwy: k > 0 }); continue; }
         if (k > 0) { add(i, { type: 'ramp', dir: at < 25 ? 'straight' : t < 0 ? 'left' : 'right', to: k, ctl: ctl(i) }); continue; }
         // slip lane: judge the turn across the whole link
         let j = i + 1, L = 0; while (j < last && link(path[j])) { L += this.len[path[j] >> 1]; j++; }
@@ -181,7 +182,7 @@ export class Roads {
       const straight = alts.filter((q) => Math.abs(q.t) < 40), cl = (x) => this.cls[x >> 1], same = nm(p) === nm(o) && nm(p) !== '' || (rf(p) && rf(p) === rf(o));
       if (at < 40) { // fork or carry on
         const rival = straight.filter((q) => Math.abs(q.t - t) < 50 && (cl(q.x) <= cl(o) + 1) && !(same && nm(q.x) !== nm(p) && Math.abs(q.t) >= at) && (Math.abs(q.t) < at + 12));
-        if (rival.length && !(fwy(p) && fwy(o) && rival.every((q) => link(q.x))) && !(same && !rival.some((q) => nm(q.x) === nm(p)))) add(i, { type: 'fork', dir: rival.every((q) => q.t > t) ? 'left' : rival.every((q) => q.t < t) ? 'right' : 'middle', ctl: ctl(i) });
+        if (rival.length && !(fwy(p) && fwy(o) && rival.every((q) => link(q.x))) && !(same && !rival.some((q) => nm(q.x) === nm(p)))) add(i, { type: 'fork', dir: rival.every((q) => this.leftOf(p, o, q.x)) ? 'left' : rival.every((q) => !this.leftOf(p, o, q.x)) ? 'right' : 'middle', ctl: ctl(i) });
         continue;
       }
       if (same && at < 115 && cl(o) <= cl(p) && !straight.some((q) => cl(q.x) <= cl(o))) continue; // the road just bends
@@ -193,10 +194,14 @@ export class Roads {
     for (const m of men) if (m.type === 'turn') m.beyond = this.beyond(path[m.i], path[m.i + 1]);
     const spans = []; path.forEach((d, i) => { const k = fl(d, FERRY) ? 'ferry' : fl(d, TUNNEL) ? 'tunnel' : fl(d, BRIDGE) ? 'bridge' : null; if (k && i < last + 1) { const s = nodeAt[i], x = i < last ? nodeAt[i + 1] : D, pr = spans[spans.length - 1]; if (pr && pr.k === k && s - pr.b < 60) pr.b = x; else spans.push({ k, a: s, b: x }); } });
     const lights = path.slice(0, last).map((d, i) => this.nflag[this.end(d)] & 1 ? nodeAt[i + 1] : -1).filter((x) => x >= 0).filter((x, i, q) => !i || x - q[i - 1] > 45);
+    const drive = []; path.forEach((d, i) => { const e = d >> 1, v = this.len[e] / Math.max(0.1, this.secs(d)), bank = fwy(d) || link(d) || this.cls[e] <= TRUNK, p = drive[drive.length - 1]; if (fl(d, FERRY)) drive.push({ a: nodeAt[i], v: 0 }); else if (!p || Math.abs(p.v - v) > 0.5 || p.bank !== bank) drive.push({ a: nodeAt[i], v, bank }); });
     const ld = path[last], side = b.m < 4 ? null : (ld & 1 ? -b.side : b.side) > 0 ? 'left' : 'right';
-    return { dist: D, secs, pts, cum, pd, pe, men: men.map(({ i, to, ...m }) => m), spans, lights, side, first: nm(path[0]), last: nm(ld), firstHeading: head(pts.slice(0, 12).map((p) => [p[0] * 1e5, p[1] * 1e5]), 40), via: this.via(path) };
+    return { dist: D, secs, pts, cum, pd, pe, men: men.map(({ i, to, ...m }) => m), spans, lights, drive, side, first: nm(path[0]), last: nm(ld), firstHeading: head(pts.slice(0, 12).map((p) => [p[0] * 1e5, p[1] * 1e5]), 40), via: this.via(path) };
   }
   turnBend(d) { const e = d >> 1, i = this.hF[e] * 2, o = (this.hT[e] * 2 + 180) % 360, t = ((o - i) % 360 + 540) % 360 - 180; return d & 1 ? -t : t; }
+  // where you'd be m metres after taking this edge and then carrying straight on
+  ahead(d, m) { let L = 0, last = null; for (let k = 0; k < 12 && d != null; k++) { const g = this.coords(d >> 1); if (d & 1) g.reverse(); for (const c of g) { const p = [c[0] * KX, c[1] * KY]; if (last) { const s = Math.hypot(p[0] - last[0], p[1] - last[1]); if (s && L + s >= m) { const f = (m - L) / s; return [last[0] + (p[0] - last[0]) * f, last[1] + (p[1] - last[1]) * f]; } L += s; } last = p; } const n = this.end(d); let b = null, bt = 40; for (let q = this.aOff[n]; q < this.aOff[n + 1]; q++) { const x = this.adj[q]; if (x >> 1 === d >> 1) continue; const t = Math.abs(this.turn(d, x)); if (t < bt) { bt = t; b = x; } } d = b; } return last; }
+  leftOf(p, a, b) { const g = this.coords(p >> 1), c = p & 1 ? g[0] : g[g.length - 1], o = [c[0] * KX, c[1] * KY], A = this.ahead(a, 8e6), B = this.ahead(b, 8e6); return (B[0] - o[0]) * (A[1] - o[1]) - (B[1] - o[1]) * (A[0] - o[0]) > 0; } // is road a on the left of road b, 80 m past the split?
   // what the road does if you miss the turn: elevation change over ~280 m straight on
   beyond(p, skip) {
     let d = p, L = 0; const h0 = this.nel[this.end(p)]; let h = h0;

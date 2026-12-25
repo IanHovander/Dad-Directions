@@ -33,13 +33,29 @@ add('lights.2', "You'll go through a couple of lights.")
 add('lights.3', "You'll go through a bunch of lights.")
 add('tunnel', "You'll go through a tunnel.")
 add('bridge', "You'll go across the bridge there. It's flat.")
-CTX = {'plain': '', 'bottom': 'At the bottom of the hill, ', 'top': 'At the top of the hill, ', 'up': 'Partway up the hill, ', 'down': 'Partway down the hill, ', 'flat': 'Right after it flattens out, '}
+# curves, and what the road feels like in them
+for d, o in (('left', 'right'), ('right', 'left')):
+    add(f'curve.dip.{d}', f"The road'll curve to the {d} and it'll dip, and then straighten out.")
+    add(f'curve.over.{d}', f"The road'll curve to the {d} over a little rise, and then straighten out.")
+    add(f'curve.down.{d}', f"It'll curve to the {d} going down, and then straighten out.", f"The road'll drop down and curve to the {d}.")
+    add(f'curve.up.{d}', f"It'll curve to the {d} going up, and then straighten out.", f"The road'll go up and curve to the {d}.")
+    add(f'curve.flat.{d}', f"The road'll curve to the {d}, and then straighten out.", f"It'll bend a little to the {d} there.")
+    add(f'curve.loop.{d}', f"It'll loop all the way around to the {d}.")
+    add(f'curve.ess.{d}', f"It'll curve to the {d}, and then back to the {o}.")
+    add(f'tilt.{d}', f"You'll feel the road tilt to the {d}.")
+add('curve.many', "It curves back and forth there for a while.")
+add('tip.up', "As you turn, you'll feel it tip up.")
+add('tip.down', "As you turn, you'll feel it drop away.")
+CTX = {'plain': '', 'bottom': 'At the bottom of the hill, ', 'top': 'At the top of the hill, ', 'up': 'Partway up the hill, ', 'down': 'Partway down the hill, ', 'flat': 'Right after it flattens out, ', 'curve': 'Right after it straightens out, '}
+EXIT = {'plain': ["Get to the right to exit."], 'bottom': ["Just as you get to the bottom of the hill, get to the right to exit."], 'top': ["Just as you come over the top, get to the right to exit."]}
+add('exit.flat', "And then just as it starts to flatten out, get to the right to exit.")
+add('exit.curve', "Right as it straightens out, get to the right to exit.")
 CTL = {'none': '{}take a {}.', 'light': '{}you come to a light. Take a {}.', 'stop': '{}you come to a stop sign. Take a {}.'}
 cap = lambda s: s[0].upper() + s[1:]
 for c, ct in CTX.items():
     for k, kt in CTL.items():
         for d in ('left', 'right'): add(f'turn.{c}.{k}.{d}', cap(kt.format(ct, d)))
-    add(f'exit.{c}', cap(ct + 'take the exit.'))
+    if c not in ('flat', 'curve'): add(f'exit.{c}', cap(ct + 'take the exit.'), *EXIT.get(c, []))
 for d in ('left', 'right'):
     add(f'turn.sharp.{d}', f"Take a real sharp {d}.")
     add(f'fork.{d}', f"The road splits there. Stay to the {d}.")

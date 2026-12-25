@@ -43,8 +43,28 @@ export function features(P, d0, d1, max) {
   return fs;
 }
 
-function context(P, d, prevD, beyond) { // what is the hill doing where you turn?
-  const back = Math.max(prevD, d - 700); if (d - back < 60) return 'plain'; const h = P.at(d), near = P.at(Math.max(back, d - 130)); let lo = h, hi = h; for (let x = back; x < d; x += P.st) { const e = P.at(x); if (e < lo) lo = e; if (e > hi) hi = e; }
+// curves you would feel at the speed that road is driven, and what the hill does inside them
+export function curves(route, P) {
+  const DS = 10, n = Math.floor(route.dist / DS) + 1, X = new Float64Array(n), Y = new Float64Array(n), out = []; if (n < 12 || !route.drive) return out;
+  for (let i = 0, j = 1; i < n; i++) { const d = i * DS; while (j < route.cum.length - 1 && route.cum[j] < d) j++; const a = route.cum[j - 1], b = route.cum[j], t = b > a ? Math.min(1, (d - a) / (b - a)) : 0, p = route.pts[j - 1], q = route.pts[j]; X[i] = (p[0] + (q[0] - p[0]) * t) * 75060; Y[i] = (p[1] + (q[1] - p[1]) * t) * 110950; }
+  const blur = (V, sig) => { const R = Math.ceil(sig * 2.5), w = [], o = new Float64Array(V.length); for (let k = -R; k <= R; k++) w.push(Math.exp(-k * k / (2 * sig * sig))); for (let i = 0; i < V.length; i++) { let s = 0, q = 0; for (let k = -R; k <= R; k++) { const x = i + k; if (x < 0 || x >= V.length) continue; s += V[x] * w[k + R]; q += w[k + R]; } o[i] = s / q; } return o; };
+  const x = blur(X, 1.6), y = blur(Y, 1.6), k = new Float64Array(n); for (let i = 1; i < n - 1; i++) { const h0 = Math.atan2(x[i] - x[i - 1], y[i] - y[i - 1]), h1 = Math.atan2(x[i + 1] - x[i], y[i + 1] - y[i]); let t = h1 - h0; if (t > Math.PI) t -= 2 * Math.PI; if (t < -Math.PI) t += 2 * Math.PI; k[i] = t / DS; }
+  for (const m of route.men) if (/turn|ramp|ferry/.test(m.type)) for (let i = Math.max(0, Math.floor((m.d - 55) / DS)); i <= Math.min(n - 1, Math.ceil((m.d + 55) / DS)); i++) k[i] = 0; // that bend is the turn itself
+  const c = blur(k, 1.6); let q = 0, run = null; const runs = [];
+  for (let i = 0; i < n; i++) {
+    while (q < route.drive.length - 1 && route.drive[q + 1].a <= i * DS) q++; const { v, bank } = route.drive[q], pull = v * v * Math.abs(c[i]), sg = Math.sign(c[i]);
+    if (pull > 0.5) { if (!run || run.sg !== sg || i - run.j > 5) runs.push(run = { sg, i, j: i, ang: 0, pull: 0, bank: false, v: 0 }); run.j = i; run.ang += Math.abs(c[i]) * DS * 180 / Math.PI; if (pull > run.pull) run.pull = pull; run.bank ||= !!bank; run.v = Math.max(run.v, v); }
+  }
+  for (const u of runs) if (u.j - u.i >= 5 && ((u.ang >= 24 && u.pull >= 1) || (u.ang >= 40 && u.pull >= 0.65))) {
+    const a = u.i * DS, b = u.j * DS, h0 = P.at(a), h1 = P.at(b); let lo = h0, hi = h0; for (let d = a; d <= b; d += DS) { const h = P.at(d); if (h < lo) lo = h; if (h > hi) hi = h; }
+    const g = (h1 - h0) / FT / (b - a) * 100, dip = Math.min(h0, h1) - lo, over = hi - Math.max(h0, h1), hill = dip > 4 && dip > over ? 'dip' : over > 4 ? 'over' : g > 1.6 && h1 - h0 > 6 ? 'up' : g < -1.6 && h0 - h1 > 6 ? 'down' : 'flat';
+    out.push({ a, b, dir: u.sg > 0 ? 'right' : 'left', ang: u.ang, pull: u.pull, lean: u.bank && u.pull > 1.7 && u.ang > 30 && u.v > 13, hill, rise: h1 - h0, mid: Math.max(dip, over), score: u.ang / 30 + u.pull + (hill === 'dip' || hill === 'over' ? 2 : 0) });
+  }
+  return out;
+}
+
+function context(P, d, prevD, beyond, look = 700) { // what is the hill doing where you turn?
+  const back = Math.max(prevD, d - look); if (d - back < 60) return 'plain'; const h = P.at(d), near = P.at(Math.max(back, d - 130)); let lo = h, hi = h; for (let x = back; x < d; x += P.st) { const e = P.at(x); if (e < lo) lo = e; if (e > hi) hi = e; }
   const L = Math.min(130, d - back), g = (h - near) / FT / L * 100, more = beyond ? beyond.rise : 0;
   if (g > 2.4) return more > 9 ? 'up' : 'top'; if (g < -2.4) return more < -9 ? 'down' : 'bottom';
   if (hi - h > 22 && h - lo < 8) return L > 100 && more > -8 ? 'bottom' : 'plain'; if (h - lo > 22 && hi - h < 8 && more < 8) return 'top';
@@ -58,7 +78,8 @@ export const short = (s) => SHORT.reduce((q, [a, b]) => q.replace(a, b), s || ''
 export function narrate(route, { phrases, fromHome = false, destination = 'your spot' } = {}) {
   const P = smooth(route), used = {}, count = {}; for (const k in phrases) { const b = k.replace(/\.\d+$/, ''); count[b] = (count[b] || 0) + 1; }
   const say = (k) => { const n = count[k]; if (!n) throw new Error('no phrase ' + k); used[k] = (used[k] ?? (Math.round(route.dist) + k.length) % n - 1) + 1; const id = `${k}.${used[k] % n + 1}`; return { id, text: phrases[id] }; };
-  const men = route.men.slice(), steps = []; let lastFar = -9;
+  const men = route.men.slice(), steps = [], bends = curves(route, P); let lastFar = -9, lastTip = -9, leans = 0;
+  const bendBefore = (d, prevD, gap) => bends.find((c) => c.a > prevD && d - c.b > 15 && d - c.b < gap && c.ang > 30);
   const leg = (i) => { // describe the ground from maneuver i to the next
     const a = i < 0 ? 0 : men[i].d, b = i + 1 < men.length ? men[i + 1].d : route.dist, L = b - a, out = [], next = men[i + 1]; const m = i < 0 ? null : men[i]; if (m && m.type === 'ferry') return out; if (L < 70) return out;
     const fs = features(P, a, b, L < 500 ? 1 : L < 1300 ? 3 : L < 4000 ? 4 : L < 30000 ? 5 : 6); let prev = null;
@@ -68,6 +89,15 @@ export function narrate(route, { phrases, fromHome = false, destination = 'your 
       else if (d && d === pd && !/long/.test(k + prev.k)) { const x = RANK[k.split('.')[1]] - RANK[prev.k.split('.')[1]]; k = (d > 0 ? 'up' : 'down') + (x > 0 ? '.more' : '.less'); }
       if (k) { const s = k === 'up.more' && RANK[f.k.split('.')[1]] - RANK[prev.k.split('.')[1]] < 2 ? { id: 'up.more.1', text: phrases['up.more.1'] } : say(k); out.push({ ...s, d: f.a, k: f.k, rise: f.rise, len, mid: f.mid }); } prev = f;
     });
+    // curves, worked in with the hills: "it'll curve to the left and it'll dip, and then straighten out"
+    let cs = bends.filter((c) => c.a >= a && c.b <= b - 10 && c.a < b - 60), bends3 = []; for (const c of cs) { const g = bends3[bends3.length - 1], p = g && g[g.length - 1]; if (p && c.a - p.b < 130 && p.dir !== c.dir && p.ang < 150 && c.ang < 150) g.push(c); else bends3.push([c]); }
+    bends3 = bends3.map((g) => ({ g, a: g[0].a, b: g[g.length - 1].b, score: Math.max(...g.map((c) => c.score)) + g.length - 1 })).sort((p, q) => q.score - p.score).slice(0, L < 1300 ? 1 : L < 5000 ? 2 : L < 30000 ? 3 : 4).sort((p, q) => p.a - q.a); const heard = new Set(); let leant = false;
+    for (const { g, a: ca, b: cb } of bends3) {
+      const c = g[0], key = g.length > 2 ? 'curve.many' : g.length === 2 ? 'curve.ess.' + c.dir : c.ang > 170 ? 'curve.loop.' + c.dir : `curve.${c.hill}.${c.dir}`; if (heard.has(key) && /flat|many|ess/.test(key)) continue; heard.add(key);
+      if (g.length === 1 && c.hill !== 'flat') { const w = out.findIndex((o) => o.len && /^(up|down|dip|bump)/.test(o.k) && !/long/.test(o.k) && Math.min(o.d + o.len, cb + 40) - Math.max(o.d, ca - 40) > 0.6 * o.len); if (w >= 0) out.splice(w, 1); } // the curve already says it
+      const gentle = /flat/.test(key) && `${key}.${c.ang < 48 ? 2 : 1}`; out.push({ ...(gentle ? { id: gentle, text: phrases[gentle] } : say(key)), d: ca, k: 'curve', to: cb, dir: c.dir, hill: g.length > 1 ? 'flat' : c.hill, turns: g.length, loop: c.ang > 170, rise: c.rise, mid: c.mid });
+      if (g.length === 1 && c.lean && !leant && leans++ % 2 === 0 && (leant = true)) out.push({ ...say('tilt.' + c.dir), d: ca + 1, k: 'tilt' });
+    }
     for (const s of route.spans) if (s.k === 'tunnel' && s.b - s.a > 250 && s.a >= a - 5 && s.a < b) out.push({ ...say('tunnel'), d: s.a, k: 'tunnel' }); else if (s.k === 'bridge' && s.b - s.a > 900 && s.a >= a - 5 && s.a < b) out.push({ ...say('bridge'), d: s.a, k: 'bridge' });
     const li = route.lights.filter((x) => x > a + 40 && x < b - 45); if (next && next.ctl === 'light' && li.length && L < 5000) out.push({ ...say('lights.' + Math.min(3, li.length > 3 ? 3 : li.length === 1 ? 1 : 2)), d: li[0], k: 'lights' });
     return out.sort((x, y) => x.d - y.d);
@@ -77,8 +107,11 @@ export function narrate(route, { phrases, fromHome = false, destination = 'your 
   push({ type: 'start', dir: 'straight', lead: [say(fromHome ? 'start.home' : 'start')], road: short(route.first) }, -1);
   men.forEach((m, i) => {
     const prevD = i ? men[i - 1].d : 0, lead = []; let ctx = 'plain';
-    if (m.type === 'turn') { ctx = context(P, m.d, prevD, m.beyond); lead.push(m.sharp ? say('turn.sharp.' + m.dir) : say(`turn.${ctx}.${m.ctl || 'none'}.${m.dir}`)); if (m.beyond && i - lastFar > 1 && !m.sharp && (ctx === 'plain' || ctx === 'flat' || (ctx === 'bottom' && m.beyond.rise > 0) || (ctx === 'top' && m.beyond.rise < 0)) && Math.abs(m.beyond.rise) >= 12) { lead.push(say(m.beyond.rise > 0 ? 'far.up' : 'far.down')); lastFar = i; } }
-    else if (m.type === 'exit') { ctx = context(P, m.d, prevD, null); lead.push(m.dir === 'left' ? say('exit.left') : say('exit.' + ctx)); }
+    if (m.type === 'turn') { ctx = context(P, m.d, prevD, m.beyond); if (ctx === 'plain' && !m.sharp && bendBefore(m.d, prevD, 230)) ctx = 'curve'; lead.push(m.sharp ? say('turn.sharp.' + m.dir) : say(`turn.${ctx}.${m.ctl || 'none'}.${m.dir}`)); const nd = i + 1 < men.length ? men[i + 1].d : route.dist, g = nd - m.d > 110 ? (P.at(m.d + 110) - P.at(m.d + 20)) / FT / 90 * 100 : 0;
+      const tip = Math.abs(g) > 3.4 && i - lastTip > 1 && !(g > 0 ? ['up', 'top'] : ['down', 'bottom']).includes(ctx), far = m.beyond && i - lastFar > 1 && !m.sharp && (ctx === 'plain' || ctx === 'flat' || ctx === 'curve' || (ctx === 'bottom' && m.beyond.rise > 0) || (ctx === 'top' && m.beyond.rise < 0)) && Math.abs(m.beyond.rise) >= 12;
+      if (tip && (!far || Math.abs(g) > 5)) { lead.push(say(g > 0 ? 'tip.up' : 'tip.down')); lastTip = i; } // what the turn feels like
+      else if (far) { lead.push(say(m.beyond.rise > 0 ? 'far.up' : 'far.down')); lastFar = i; } }
+    else if (m.type === 'exit') { ctx = context(P, m.d, prevD, null, 1500); if (ctx === 'plain' && bendBefore(m.d, prevD, 600)) ctx = 'curve'; lead.push(m.dir === 'left' ? say('exit.left') : say('exit.' + ctx)); }
     else if (m.type === 'fork') lead.push(say('fork.' + m.dir)); else if (m.type === 'ramp') lead.push(say('ramp.' + m.dir)); else lead.push(say(m.type));
     push({ type: m.type, dir: m.dir, ctl: m.ctl, ctx, lead, road: m.ref || short(m.name) }, i);
   });
@@ -90,9 +123,9 @@ export function narrate(route, { phrases, fromHome = false, destination = 'your 
 
 // the "elevation as a supplement" version: street names plus feet
 function plain(s, destination) {
-  const on = s.road ? ` onto ${s.road}` : '', at = s.ctl === 'light' ? ' at the light' : s.ctl === 'stop' ? ' at the stop sign' : '', W = { bottom: 'At the bottom of the hill, ', top: 'At the top of the hill, ', up: 'Partway up the hill, ', down: 'Partway down the hill, ', flat: 'Where it flattens out, ' }[s.ctx] || '';
+  const on = s.road ? ` onto ${s.road}` : '', at = s.ctl === 'light' ? ' at the light' : s.ctl === 'stop' ? ' at the stop sign' : '', W = { bottom: 'At the bottom of the hill, ', top: 'At the top of the hill, ', up: 'Partway up the hill, ', down: 'Partway down the hill, ', flat: 'Where it flattens out, ', curve: 'Where it straightens out, ' }[s.ctx] || '';
   const cap = (x) => x[0].toUpperCase() + x.slice(1); let t;
   if (s.type === 'start') t = s.road ? `Start on ${s.road}` : 'Start driving'; else if (s.type === 'turn') t = cap(`${W}turn ${s.dir}${at}${on}`); else if (s.type === 'exit') t = cap(`${W}take the exit${s.dir === 'left' ? ' on the left' : ''}${s.road ? ' for ' + s.road : ''}`); else if (s.type === 'ramp') t = `${s.dir === 'straight' ? 'Get' : cap(s.dir) + ' turn'} onto ${s.road || 'the freeway'}`; else if (s.type === 'fork') t = `Keep ${s.dir === 'middle' ? 'to the middle' : s.dir}${s.road ? ' for ' + s.road : ''}`; else if (s.type === 'uturn') t = `Make a U-turn${at}`; else if (s.type === 'ferry') t = `Board the ${s.road || 'ferry'}`; else if (s.type === 'offferry') t = `Drive off the ferry${on}`; else t = `Arrive at ${destination}${s.dir !== 'straight' ? ', on the ' + s.dir : ''}`;
-  const e = s.beats.map((b) => { const r = r10(b.rise || 0), k = b.k; if (/^up/.test(k)) return `climb ${r} ft`; if (/^down/.test(k)) return `drop ${r} ft`; if (/^dip/.test(k)) return `dip ${r10(b.mid)} ft and come back up`; if (/^bump/.test(k)) return `go over a ${r10(b.mid)} ft rise`; if (k === 'flat') return 'level out'; if (k === 'roll') return 'roll up and down'; if (k === 'tunnel') return 'go through the tunnel'; if (k === 'bridge') return 'cross the bridge'; return null; }).filter(Boolean);
+  const e = s.beats.map((b) => { const r = r10(b.rise || 0), k = b.k; if (/^up/.test(k)) return `climb ${r} ft`; if (/^down/.test(k)) return `drop ${r} ft`; if (/^dip/.test(k)) return `dip ${r10(b.mid)} ft and come back up`; if (/^bump/.test(k)) return `go over a ${r10(b.mid)} ft rise`; if (k === 'curve') return b.turns > 2 ? 'follow the curves' : b.turns === 2 ? `curve ${b.dir}, then back ${b.dir === 'left' ? 'right' : 'left'}` : `${b.loop ? 'loop' : 'curve'} ${b.dir}${{ dip: ` through a ${r10(b.mid)} ft dip`, over: ` over a ${r10(b.mid)} ft rise`, up: `, climbing ${r} ft`, down: `, dropping ${r} ft` }[b.hill] || ''}`; if (k === 'flat') return 'level out'; if (k === 'roll') return 'roll up and down'; if (k === 'tunnel') return 'go through the tunnel'; if (k === 'bridge') return 'cross the bridge'; return null; }).filter(Boolean);
   const u = e.filter((x, i) => x !== e[i - 1]); return t + '.' + (u.length ? ' ' + cap(u.length > 1 ? u.slice(0, -1).join(', ') + ', then ' + u[u.length - 1] : u[0]) + '.' : '');
 }

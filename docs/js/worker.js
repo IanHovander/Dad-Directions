@@ -22,7 +22,7 @@ function plan(a, b, mode, o = {}) {
 }
 // how recognisable is this route from its hills alone? 0..1
 function character(p) {
-  const f = p.steps.flatMap((s) => s.beats).map((b) => b.k).filter((k) => k !== 'lights'), hill = f.filter((k) => !/^flat|roll/.test(k)), kinds = new Set(hill).size, range = p.high.h - p.low.h, flat = f.length ? 1 - hill.length / f.length : 1, turns = p.steps.filter((s) => s.ctx && s.ctx !== 'plain').length;
+  const f = p.steps.flatMap((s) => s.beats).map((b) => b.k).filter((k) => k !== 'lights' && k !== 'tilt'), hill = f.filter((k) => !/^flat|roll/.test(k)), kinds = new Set(hill).size, range = p.high.h - p.low.h, flat = f.length ? 1 - hill.length / f.length : 1, turns = p.steps.filter((s) => s.ctx && s.ctx !== 'plain').length;
   return Math.min(1, kinds / 5) * 0.35 + Math.min(1, range / 300) * 0.3 + (1 - flat) * 0.15 + Math.min(1, turns / 2) * 0.2;
 }
 const shape = (p) => { const n = 40, o = []; for (let i = 0; i < n; i++) o.push(p.prof.h[Math.round(i * (p.prof.h.length - 1) / (n - 1))] - p.prof.h[0]); return o; };

@@ -1,6 +1,6 @@
 # Uphill Both Ways
 
-Directions the way Dad gives them: by the hills. It works like the maps app you already know (search, routes, driving mode), but it tells you to "take a left at the bottom of the hill" instead of naming the street.
+Directions the way Dad gives them: by the hills. It works like the maps app you already know (search, routes, driving mode), but it tells you to "take a left at the bottom of the hill" instead of naming the street. It knows the curves too: "The road'll curve to the left and it'll dip, and then straighten out."
 
 - **Directions.** Search for a place, pick the fastest, flattest or hilliest route, then **Start** to drive with GPS, **Hear it** to have it read out, or **Preview drive** to watch it. Switch on street names if you'd actually like to arrive.
 - **Decode Dad.** You get the hill directions for a mystery route and have to work out where it starts and ends.
@@ -20,7 +20,7 @@ The whole site is the `docs` folder: plain files, no server code and no API keys
 
 For GitHub Pages: in the repository's Settings, open Pages, choose "Deploy from a branch", then this branch and the `/docs` folder. On a free GitHub plan the repository has to be public first, which also makes the voice recordings public.
 
-After changing anything in `docs/data`, `docs/vendor` or `docs/voice`, change `ubw-1` at the top of `docs/sw.js` to `ubw-2` (and so on), so phones that already saved the site fetch the new files.
+After changing anything in `docs/data`, `docs/vendor` or `docs/voice`, raise the number in `ubw-2` at the top of `docs/sw.js`, so phones that already saved the site fetch the new files.
 
 ## Checks
 

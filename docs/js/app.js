@@ -48,7 +48,7 @@ export const map = app.map = new maplibregl.Map({ container: 'map', style: st, c
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right'); map.addControl(new maplibregl.ScaleControl({ unit: 'imperial', maxWidth: 90 }), isPhone() ? 'bottom-left' : 'bottom-right');
 map.on('error', (e) => console.warn('map:', e.error?.message || e));
 const mapReady = new Promise((r) => { map.once('style.load', () => { addImages(map); routeLayers(); r(); }); });
-mapReady.then(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
+map.once('load', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
 function routeLayers() {
   const empty = { type: 'FeatureCollection', features: [] }, before = 'roadn2', W = (a, b) => ['interpolate', ['linear'], ['zoom'], 9, a, 16, b];
   map.addSource('alt', { type: 'geojson', data: empty }); map.addSource('route', { type: 'geojson', data: empty, lineMetrics: true });

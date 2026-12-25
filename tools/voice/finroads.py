@@ -9,7 +9,7 @@ for j in sorted(glob.glob(S+'/roads/v2/*.json'))[wi::wn]:
     k=os.path.basename(j)[:-5]; f=j[:-5]+'.wav'; o=f'{out}/road/{k}.mp3'
     if os.path.exists(o) and os.path.getmtime(o)>os.path.getmtime(f): continue
     x,sr=sf.read(f,dtype='float32'); x=librosa.resample(x,orig_sr=sr,target_sr=48000); x=x/max(1e-6,np.abs(x).max())*.5; pad=np.zeros(4800,'float32'); p=np.concatenate([pad,x,pad]); d=np.array(dn.run(p,48000).samples,dtype='float32'); m=min(len(d),len(p)); y=sosfiltfilt(hp,.93*d[:m]+.07*p[:m])
-    e=np.sqrt(np.convolve(y**2,np.ones(960)/960,'same')); w=np.where(e>e.max()*.03)[0]; y=y[max(0,w[0]-1400):w[-1]+3400]
+    e=np.sqrt(np.convolve(y**2,np.ones(960)/960,'same')); w=np.where(e>e.max()*.02)[0]; y=y[max(0,w[0]-1400):w[-1]+6500]
     e=np.sqrt(np.convolve(y**2,np.ones(2400)/2400,'same')); a=e>e.max()*.2; y=y*(10**(-17/20)/np.sqrt((y[a]**2).mean())); t=.8; q=np.abs(y)>t; y[q]=np.sign(y[q])*(t+(1-t)*np.tanh((np.abs(y[q])-t)/(1-t))*.95); y[:480]*=np.linspace(0,1,480); y[-1400:]*=np.linspace(1,0,1400)
     subprocess.run(['ffmpeg','-v','error','-y','-f','f32le','-ar','48000','-ac','1','-i','-','-ar','24000','-c:a','libmp3lame','-b:a','40k',o],input=y.astype('float32').tobytes(),check=True); n+=1
 print('made',n,round(time.time()-T0,1),'s')

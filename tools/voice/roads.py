@@ -34,7 +34,7 @@ if __name__=='__main__':
     es=EspeakBackend('en-us'); ipa=lambda t:re.sub(r'[ˈˌː ]','',es.phonemize([t],strip=True)[0]).replace('ɚ','əɹ').replace('ɾ','t').replace('ɔ','ɑ').replace('ᵻ','ɪ').replace('ə','ɪ').replace('ɐ','ɪ')
     S,lj,wi,wn=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]); lim=float(sys.argv[5]) if len(sys.argv)>5 else 1e9; T0=time.time(); L=json.load(open(lj)); L=L[wi::wn] if isinstance(L,list) else L
     Z=S+'/models/zip/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia/'
-    tts=sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(zipvoice=sherpa_onnx.OfflineTtsZipvoiceModelConfig(tokens=Z+'tokens.txt',encoder=Z+'encoder.int8.onnx',decoder=Z+'decoder.int8.onnx',lexicon=S+'/models/misc/lexicon-roads.txt',vocoder=S+'/models/misc/vocos_24khz.onnx'),num_threads=1)))
+    tts=sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(zipvoice=sherpa_onnx.OfflineTtsZipvoiceModelConfig(tokens=Z+'tokens.txt',encoder=Z+'encoder.int8.onnx',decoder=Z+'decoder.int8.onnx',lexicon=os.environ.get('LEX',S+'/models/misc/lexicon-roads.txt'),vocoder=S+'/models/misc/vocos_24khz.onnx'),num_threads=1)))
     RT="From the house here, just keep going, you'll go down a slight little dip and back up, and it'll flatten out, and then you'll find a much steeper hill that'll go up, and it'll flatten out. It'll drop down just slightly, and you come to a light."
     ref,rsr=sf.read(S+'/audio/sq_A_raw.wav',dtype='float32'); d=glob.glob(S+'/models/misc/*parakeet*/')[0]
     asr=sherpa_onnx.OfflineRecognizer.from_transducer(encoder=d+'encoder.int8.onnx',decoder=d+'decoder.int8.onnx',joiner=d+'joiner.int8.onnx',tokens=d+'tokens.txt',num_threads=1,model_type='nemo_transducer')
@@ -47,16 +47,21 @@ if __name__=='__main__':
             if n>=c: break
             n+=len(x)
         a,b=int((t.timestamps[i-1]+.12)*rsr),int((t.timestamps[i]+.02)*rsr); e=np.convolve(ref**2,np.ones(int(.03*rsr))/int(.03*rsr),'same'); b=max(b,a+10); ref=ref[:a+int(np.argmin(e[a:b]))]; RT="From the house here, just keep going, you'll go down a slight little dip and back up."; print('sample',round(len(ref)/rsr,2),'s',flush=True)
+    CARD={ordi(i):card(i) for i in list(range(4,20))+[20,30,40,50,60,70,80,90]}
     NUM=set(ONES+TENS+['hundred','oh']+[ordi(i) for i in range(1,20)]+[ordi(i*10) for i in range(2,10)]); FIX=NUM|KIND|set('north south east west northeast northwest southeast southwest parkway highway'.split())
     def words(t):
         t=re.sub(r'\b(NE|NW|SE|SW|N|S|E|W)\b\.?(?= )|(?<= )(NE|NW|SE|SW)\b',lambda m:{**AB,**NS}[(m[1] or m[2]).lower()],t) if re.search(r'[a-z]',t) else t; t=re.sub(r'\bO\b','oh',t)
-        t=re.sub(r'\bi(?=\d)','i ',t.lower().replace('’',"'").replace('-',' ')); t=re.sub(r"\b(\d)0(\d)\b(?!th)",r'\g<1>0\2',t); t=nums(t); t=re.sub(r"[^a-z' ]",' ',t).replace(' northeastern',' northeast'); t=re.sub(r'\bnorth (east|west)\b',r'north\1',t); return re.sub(r'\bsouth (east|west)\b',r'south\1',t).split()
+        t=re.sub(r'\bi(?=\d)','i ',t.lower().replace('’',"'").replace('-',' ')); t=re.sub(r"\b(\d)0(\d)\b(?!th)",r'\g<1>0\2',t); t=nums(t); t=re.sub(r"[^a-z' ]",' ',t).replace('south center','southcenter').replace(' northeastern',' northeast'); t=re.sub(r'\bnorth (east|west)\b',r'north\1',t); return re.sub(r'\bsouth (east|west)\b',r'south\1',t).split()
     def score(want,got):
-        w,g=words(want),words(re.sub(r"^\W*that('s| is|s)?\b",'',got.strip(),flags=re.I)); a,b=[x for x in w if x in FIX],[x for x in g if x in FIX]
-        if a!=b: return 0
+        w,g=words(want),words(re.sub(r"^\W*that('ll be| will be|'s| is|s)?\b",'',got.strip(),flags=re.I)); a,b=[x for x in w if x in FIX],[x for x in g if x in FIX]
+        if not re.search(r'\d',want) and not set(w)&set(ONES+TENS) and difflib.SequenceMatcher(None,ipa(' '.join(w)),ipa(' '.join(g))).ratio()>=.88: return .9 # same sounds, spelled differently
+        near=lambda l:[CARD.get(q,q) for q in l] # "one forty eight" for 148th is only a soft "th"
+        if near(a)!=near(b): return 0
+        if a!=b and not (len(a)==len(b) and sum(i!=j for i,j in zip(a,b))==1): return 0
         x,y=' '.join(q for q in w if q not in FIX),' '.join(q for q in g if q not in FIX)
         if not x: return 1 if not y else .5
         return 1 if x==y else difflib.SequenceMatcher(None,ipa(x),ipa(y)).ratio() if y else 0
+    OPEN=os.environ.get('OPEN',"That's") # "That'll be" for the few that blend badly, like "that's eighth"
     OUT=os.environ.get('OUT','roads/v2'); os.makedirs(S+'/'+OUT,exist_ok=True); FACE=os.environ.get('FACE'); PH=json.load(open(lj)) if FACE else {}; L=sorted(PH,key=lambda k:(k[-1],k))[wi::wn] if FACE else L
     def done(k):
         p=f'{S}/{'bank/face/'+k if FACE else OUT+'/'+slug(k)}.json'; return os.path.exists(p) and json.load(open(p))['ok']
@@ -77,22 +82,22 @@ if __name__=='__main__':
         for q in range(0,len(todo),B):
             if time.time()-T0>lim: print('TIME',flush=True); sys.exit()
             ks=todo[q:q+B]; t0=time.time(); g=sherpa_onnx.GenerationConfig(); g.reference_audio=ref; g.reference_sample_rate=rsr; g.num_steps=int(os.environ.get('STEPS',5)); g.reference_text=RT; g.speed=float(os.environ['SPEED']) if 'SPEED' in os.environ else SP[rnd%6]
-            o=tts.generate((' '.join(PH[k] for k in ks) if FACE else ' '.join('That\'s '+re.sub(r'(east|west) (eigh|elev)',r'\1, \2',re.sub(r'(Avenue) (?=N|S|E|W)',r'\1, ',spoken(k)) if rnd>2 else spoken(k))+'.' for k in ks)),g); x=np.array(o.samples,dtype='float32'); sr=o.sample_rate
+            o=tts.generate((' '.join(PH[k] for k in ks) if FACE else ' '.join(OPEN+' '+re.sub(r'(east|west) (eigh|elev)',r'\1, \2',re.sub(r'(Avenue) (?=N|S|E|W)',r'\1, ',spoken(k)) if rnd>2 else spoken(k))+'.' for k in ks)),g); x=np.array(o.samples,dtype='float32'); sr=o.sample_rate
             if len(x)<3000: continue
             y=librosa.resample(x,orig_sr=sr,target_sr=16000); st=asr.create_stream(); st.accept_waveform(16000,np.concatenate([np.zeros(4000,'float32'),y,np.zeros(6000,'float32')])); asr.decode_stream(st); tok,ts=st.result.tokens,[t-.25 for t in st.result.timestamps]
             txt=''.join(tok); pos=[]; c=0; at=[]
             for t in tok: at.append(c); c+=len(t)
-            for m in re.finditer(FACE or r"(?<![A-Za-z])[Tt]hat(?:'s|s| is)?(?![a-z'])",txt,flags=re.I if FACE else 0): pos.append(next(i for i in range(len(at)-1,-1,-1) if at[i]<=m.start()))
+            for m in re.finditer(FACE or r"(?<![A-Za-z])[Tt]hat(?:'ll be| will be|'s|s| is)?(?![a-z'])",txt,flags=re.I if FACE else 0): pos.append(next(i for i in range(len(at)-1,-1,-1) if at[i]<=m.start()))
             if len(pos)!=len(ks): print('  split',len(pos),'of',len(ks),txt[:140],flush=True); continue
             e=np.convolve(x**2,np.ones(int(.03*sr))/int(.03*sr),'same'); cuts=[0]
             env=np.sqrt(e/e.max()); starts=[0]; ends=[]; gaps=[]
             for p in pos[1:]: # the real pause between two names: the longest quiet stretch around the change
                 a,b=int(max(0,ts[p-1]-.05)*sr),int((ts[p]+.12)*sr); dq=np.diff(np.concatenate([[0],(env[a:b]<.05).astype(int),[0]])); u,v=np.where(dq==1)[0],np.where(dq==-1)[0]
-                if len(u): i=int(np.argmax(v-u)); gaps.append((v[i]-u[i])/sr); ends.append(a+min(int(v[i]),int(u[i]+.12*sr))); starts.append(a+max(int(u[i]),int(v[i]-.05*sr)))
+                if len(u): i=int(np.argmax(v-u)); gaps.append((v[i]-u[i])/sr); ends.append(a+min(int(v[i]),int(max(u[i]+.12*sr,min(u[i]+.26*sr,v[i]-.06*sr))))); starts.append(a+max(int(u[i]),int(v[i]-.06*sr)))
                 else: gaps.append(0); ends.append((a+b)//2); starts.append((a+b)//2)
             ends.append(len(x)); sim=float(emb(y)@dad); res=[]
             for i,k in enumerate(ks):
-                got=''.join(tok[pos[i]:pos[i+1] if i+1<len(pos) else None]).strip(); s=(1 if same(got)==same(PH[k]) else 0) if FACE else score(spoken(k),got); seg=x[starts[i]:ends[i]]; gap=min([9]+gaps[max(0,i-1):i+1]); edge=0 if gap>.04 else 1; z=librosa.resample(seg,orig_sr=sr,target_sr=16000); st=asr.create_stream(); st.accept_waveform(16000,np.concatenate([np.zeros(8000,'float32'),z,np.zeros(8000,'float32')])); asr.decode_stream(st); alone=st.result.text; t1=(1 if same(alone)==same(PH[k]) else 0) if FACE else score(spoken(k),alone) if re.match(r"\W*that('s|s| is)?\b",alone,flags=re.I) else 0; wps=(len((PH[k] if FACE else spoken(k)).split())+1)/(len(seg)/sr); s=t1; got=alone; ok=bool(t1>=.72 and edge<.06 and sim>.55 and 1.2<wps<6.5)
+                got=''.join(tok[pos[i]:pos[i+1] if i+1<len(pos) else None]).strip(); s=(1 if same(got)==same(PH[k]) else 0) if FACE else score(spoken(k),got); seg=x[starts[i]:ends[i]]; gap=min([9]+gaps[max(0,i-1):i+1]); edge=0 if gap>.04 else 1; z=librosa.resample(seg,orig_sr=sr,target_sr=16000); st=asr.create_stream(); st.accept_waveform(16000,np.concatenate([np.zeros(8000,'float32'),z,np.zeros(8000,'float32')])); asr.decode_stream(st); alone=st.result.text; t1=(1 if same(alone)==same(PH[k]) else 0) if FACE else score(spoken(k),alone) if re.match(r"\W*that('ll be| will be|'s|s| is)?\b",alone,flags=re.I) else 0; wps=(len((PH[k] if FACE else spoken(k)).split())+1)/(len(seg)/sr); s=t1; got=alone; ok=bool(t1>=.72 and edge<.06 and sim>.55 and 1.2<wps<6.5)
                 p=f'{S}/{'bank/face/'+k if FACE else OUT+'/'+slug(k)}'; old=json.load(open(p+'.json')) if os.path.exists(p+'.json') else None; new=dict(name=k,ok=ok,s=round(s,2),sim=round(sim,2),edge=round(edge,3),wps=round(wps,1),got=got,round=rnd)
                 if not old or (ok,s,sim)>(old['ok'],old['s'],old['sim']): sf.write(p+'.wav',seg,sr); json.dump(new,open(p+'.json','w'))
                 res.append(f"{'ok' if ok else 'NO'} {s:.2f} {got[7:45]}" if not ok else 'ok')

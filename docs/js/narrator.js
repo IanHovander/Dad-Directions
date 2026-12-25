@@ -76,8 +76,10 @@ export const short = (s) => SHORT.reduce((q, [a, b]) => q.replace(a, b), s || ''
 
 // the way people here say it: "405", "520", "Highway 202", or just the street name
 const FWY = { 'I-405': '405', 'I-705': '705', 'SR 520': '520', 'SR 522': '522', 'SR 167': '167' }, sayRef = (r) => FWY[r] || r.replace(/^(SR|US) /, 'Highway ');
+// the way people around here say it: Northeast 8th Street is "NE 8th" and 148th Avenue Northeast is just "148th". Places, courts and named roads keep their endings.
+const brief = (s) => s.replace(/^(\d+(?:st|nd|rd|th)) (?:Ave|Avenue)(?: (?:[NS][EW]?|[EW]))?$/i, '$1').replace(/^((?:[NS][EW]?|[EW]) )?(\d+(?:st|nd|rd|th)) (?:St|Ave|Street|Avenue)(?= (?:[NS][EW]?|[EW])$|$)/i, '$1$2');
 export function roadName(m) {
-  const num = /^(?:State Route|State Highway|Washington State Route|US Highway|U\.?S\.? Route|Interstate|SR|US|I)[ -](\d+)/i, clean = (s) => { const x = s && num.exec(s); return x ? sayRef(/^i/i.test(s) ? 'I-' + x[1] : 'SR ' + x[1]) : short(s || ''); };
+  const num = /^(?:State Route|State Highway|Washington State Route|US Highway|U\.?S\.? Route|Interstate|SR|US|I)[ -](\d+)/i, clean = (s) => { const x = s && num.exec(s); return x ? sayRef(/^i/i.test(s) ? 'I-' + x[1] : 'SR ' + x[1]) : brief(short(s || '')); };
   return /exit|fork|ramp/.test(m.type) ? (m.ref ? sayRef(m.ref) : clean(m.name || m.toward)) : clean(m.name) || (m.ref ? sayRef(m.ref) : '');
 }
 

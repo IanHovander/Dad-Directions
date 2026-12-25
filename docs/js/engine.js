@@ -114,18 +114,41 @@ export class Roads {
     if (mode === 1) return t + u * 1.1 + w * 0.35;
     const g = Math.min(1, (u + w) / (this.len[e] * 3.28) / 0.07); return t * (1 - 0.62 * g) + (this.cls[e] <= TRUNK ? t * 0.5 : 0); // hill seeker
   }
-  // mode: 0 fastest, 1 flattest, 2 most hills. a and b are results of snap().
-  route(a, b, mode = 0, startHeading = null) {
+  // the closest point on every road within m meters, nearest first
+  around(lng, lat, m) {
+    const X = lng * 1e5, Y = lat * 1e5, cx = Math.floor((X - this.gx) / this.cs), cy = Math.floor((Y - this.gy) / this.cs), r = Math.ceil(m / (this.cs * 0.75)), seen = new Set(), out = [];
+    for (let y = Math.max(0, cy - r); y <= Math.min(this.gh - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(this.gw - 1, cx + r); x++) for (let k = this.gOffs[y * this.gw + x]; k < this.gOffs[y * this.gw + x + 1]; k++) {
+      const e = this.gIds[k]; if (seen.has(e)) continue; seen.add(e); const g = this.coords(e); let acc = 0, b = null;
+      for (let j = 1; j < g.length; j++) { const ax = (g[j - 1][0] - X) * KX / 1e5, ay = (g[j - 1][1] - Y) * KY / 1e5, dx = (g[j][0] - g[j - 1][0]) * KX / 1e5, dy = (g[j][1] - g[j - 1][1]) * KY / 1e5, L = Math.hypot(dx, dy) || 1e-6, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (L * L))), px = ax + dx * t, py = ay + dy * t, d = Math.hypot(px, py), c = dx * -ay - dy * -ax; if (!b || d < b.m) b = { e, d, m: d, off: acc + L * t, side: Math.sign(c), sq: Math.abs(c) / (L * d || 1e-6), lng: (X + px * 1e5 / KX) / 1e5, lat: (Y + py * 1e5 / KY) / 1e5, seg: Math.atan2(dx, dy) * 180 / Math.PI }; acc += L; }
+      if (b.m <= m) { b.f = Math.max(0, Math.min(1, b.off / (acc || 1))); out.push(b); }
+    }
+    return out.sort((p, q) => p.m - q.m);
+  }
+  key(e) { const i = this.name[e]; return (this.keys ||= new Map()).get(i) ?? (this.keys.set(i, expand(this.names[i] || '')), this.keys.get(i)); }
+  // Where you can pull in: the road in the address if it's close by, otherwise the nearest one. A business on a corner can be reached from either road.
+  access(p, street = '', corner = false) {
+    const L = this.around(p.lng, p.lat, 250), first = this.snap(p.lng, p.lat); if (!first || !L.length) return first ? [first] : []; const want = expand(street), bare = (s) => s.replace(/ (?:[a-z]|\d+)$/, '').replace(/\b(?:north|south|east|west|northeast|northwest|southeast|southwest)\b/g, '').replace(/\s+/g, ' ').trim(), on = (f) => L.find((c) => !(this.flag[c.e] & LINK) && f(this.key(c.e))), loose = bare(want), front = (want && (on((k) => k === want) || (loose && on((k) => k && bare(k) === loose)))) || first, out = [front]; if (!corner) return out;
+    const used = new Set([this.key(front.e)]); for (const c of L) {
+      const k = this.key(c.e); if (c.m > Math.min(130, Math.max(60, front.m + 35)) || !k || used.has(k) || this.flag[c.e] & (LINK | PRIV | BRIDGE | TUNNEL) || this.cls[c.e] < 2 || this.cls[c.e] > 5) continue; used.add(k);
+      if (!L.some((o) => o.e !== c.e && o.m < c.m && !(this.flag[o.e] & PRIV) && this.key(o.e) !== k && this.crosses(p, c, o.e))) out.push({ ...c, pen: 15 }); if (out.length > 2) break; // not if there's another road in between
+    }
+    return out;
+  }
+  crosses(p, c, e) { const g = this.coords(e), P = [p.lng * 1e5, p.lat * 1e5], Q = [c.lng * 1e5, c.lat * 1e5], o = (a, b, z) => Math.sign((b[0] - a[0]) * (z[1] - a[1]) - (b[1] - a[1]) * (z[0] - a[0])); for (let i = 1; i < g.length; i++) if (o(P, Q, g[i - 1]) !== o(P, Q, g[i]) && o(g[i - 1], g[i], P) !== o(g[i - 1], g[i], Q)) return true; return false; }
+  // mode: 0 fastest, 1 flattest, 2 most hills. a and b are results of snap(), or lists of them from access().
+  route(from, to, mode = 0, startHeading = null) {
+    const As = [].concat(from), Bs = [].concat(to);
     if (++this.gen > 4e9) { this.seen.fill(0); this.gen = 1; }
-    const { dist, prev, seen, gen } = this, X = b.lng * 1e5, Y = b.lat * 1e5, V = 29 * (mode === 2 ? 1 / 0.38 : 1), h = (n) => Math.hypot((this.lng[n] - X) * KX, (this.lat[n] - Y) * KY) / 1e5 / V;
-    const heap = new Heap(), hc = new Map(); const goalF = this.flag[b.e] & FW ? 2 * b.e : -1, goalB = this.flag[b.e] & BW ? 2 * b.e + 1 : -1;
+    const { dist, prev, seen, gen } = this, V = 29 * (mode === 2 ? 1 / 0.38 : 1), G = Bs.map((b) => [b.lng * 1e5, b.lat * 1e5]), h = (n) => { let m = Infinity; for (const g of G) m = Math.min(m, Math.hypot((this.lng[n] - g[0]) * KX, (this.lat[n] - g[1]) * KY)); return m / 1e5 / V; };
+    const heap = new Heap(), hc = new Map(), goal = new Map(); for (const b of Bs) { if (this.flag[b.e] & FW) goal.set(2 * b.e, b); if (this.flag[b.e] & BW) goal.set(2 * b.e + 1, b); }
     const push = (d, c, p) => { if (seen[d] === gen && dist[d] <= c) return; seen[d] = gen; dist[d] = c; prev[d] = p; heap.push(d, c + h(this.end(d))); };
     let best = Infinity, bestS = null; // bestS: {last directed edge}
-    const uPen = (d) => { if (startHeading == null) return 0; const s = (a.seg + (d & 1 ? 180 : 0)); return Math.abs(((s - startHeading) % 360 + 540) % 360 - 180) > 100 ? 90 : 0; };
-    const starts = [];
-    if (this.flag[a.e] & FW) starts.push([2 * a.e, 1 - a.f]); if (this.flag[a.e] & BW) starts.push([2 * a.e + 1, a.f]);
-    if (a.e === b.e) for (const [d] of starts) { const s = d & 1 ? a.f - b.f : b.f - a.f; if (s >= 0) { const c = this.cost(d, mode) * s + uPen(d); if (c < best) { best = c; bestS = { direct: d }; } } }
-    for (const [d, f] of starts) push(d, this.cost(d, mode) * f + uPen(d), -1);
+    const uPen = (d, a) => { if (startHeading == null) return 0; const s = (a.seg + (d & 1 ? 180 : 0)); return Math.abs(((s - startHeading) % 360 + 540) % 360 - 180) > 100 ? 90 : 0; };
+    const begin = new Map(); for (const a of As) {
+      const starts = []; if (this.flag[a.e] & FW) starts.push([2 * a.e, 1 - a.f]); if (this.flag[a.e] & BW) starts.push([2 * a.e + 1, a.f]); const extra = a.pen || 0;
+      for (const b of Bs) if (a.e === b.e) for (const [d] of starts) { const s = d & 1 ? a.f - b.f : b.f - a.f; if (s >= 0) { const c = this.cost(d, mode) * s + uPen(d, a) + extra + (b.pen || 0); if (c < best) { best = c; bestS = { direct: d, a, b }; } } }
+      for (const [d, f] of starts) { begin.set(d, a); push(d, this.cost(d, mode) * f + uPen(d, a) + extra, -1); }
+    }
     let pops = 0;
     while (heap.n) {
       const f = heap.topKey(), d = heap.pop(); if (f >= best) break; const c = dist[d], n = this.end(d); if (hc.has(d)) continue; hc.set(d, 1); pops++;
@@ -135,13 +158,13 @@ export class Roads {
         const t = this.turn(d, o), at = Math.abs(t); let pen = lit + stop; if (this.deg[n] > 2) pen += at < 35 ? 0 : at > 150 ? 60 : t < 0 ? 9 : 4;
         if (this.flag[o >> 1] & FERRY && !(this.flag[d >> 1] & FERRY)) pen += 1500;
         const nc = c + pen;
-        if (o === goalF || o === goalB) { const g = nc + this.cost(o, mode) * (o & 1 ? 1 - b.f : b.f); if (g < best) { best = g; bestS = { last: o, from: d }; } }
+        const b = goal.get(o); if (b) { const g = nc + this.cost(o, mode) * (o & 1 ? 1 - b.f : b.f) + (b.pen || 0); if (g < best) { best = g; bestS = { last: o, from: d, b }; } }
         push(o, nc + this.cost(o, mode), d);
       }
     }
     if (!bestS) return null;
-    if (bestS.direct != null) return this.describe([bestS.direct], a, b);
-    const path = [bestS.last]; for (let d = bestS.from; d !== -1; d = prev[d]) path.push(d); path.reverse(); return this.describe(path, a, b);
+    if (bestS.direct != null) return this.describe([bestS.direct], bestS.a, bestS.b);
+    const path = [bestS.last]; for (let d = bestS.from; d !== -1; d = prev[d]) path.push(d); path.reverse(); return this.describe(path, begin.get(path[0]), bestS.b);
   }
   describe(path, a, b) {
     const pts = [], cum = [], pd = [], pe = [], men = []; let D = 0, secs = 0; const last = path.length - 1; const nodeAt = [];
@@ -196,7 +219,7 @@ export class Roads {
     const spans = []; path.forEach((d, i) => { const k = fl(d, FERRY) ? 'ferry' : fl(d, TUNNEL) ? 'tunnel' : fl(d, BRIDGE) ? 'bridge' : null; if (k && i < last + 1) { const s = nodeAt[i], x = i < last ? nodeAt[i + 1] : D, pr = spans[spans.length - 1]; if (pr && pr.k === k && s - pr.b < 60) pr.b = x; else spans.push({ k, a: s, b: x }); } });
     const lights = path.slice(0, last).map((d, i) => this.nflag[this.end(d)] & 1 ? nodeAt[i + 1] : -1).filter((x) => x >= 0).filter((x, i, q) => !i || x - q[i - 1] > 45);
     const drive = []; path.forEach((d, i) => { const e = d >> 1, v = this.len[e] / Math.max(0.1, this.secs(d)), bank = fwy(d) || link(d) || this.cls[e] <= TRUNK, p = drive[drive.length - 1]; if (fl(d, FERRY)) drive.push({ a: nodeAt[i], v: 0 }); else if (!p || Math.abs(p.v - v) > 0.5 || p.bank !== bank) drive.push({ a: nodeAt[i], v, bank }); });
-    const ld = path[last], side = b.m < 4 ? null : (ld & 1 ? -b.side : b.side) > 0 ? 'left' : 'right';
+    const ld = path[last], side = b.m < 4 || b.sq < 0.5 ? null : (ld & 1 ? -b.side : b.side) > 0 ? 'left' : 'right';
     const out = a.m < 8 || a.sq < 0.6 ? null : (path[0] & 1 ? -a.side : a.side) > 0 ? 'left' : 'right'; // which way you pull out onto the road
     return { dist: D, secs, pts, cum, pd, pe, out, outBy: a.m, men: men.map(({ i, to, ...m }) => m), spans, lights, drive, side, first: nm(path[0]), last: nm(ld), firstHeading: head(pts.slice(0, 12).map((p) => [p[0] * 1e5, p[1] * 1e5]), 40), via: this.via(path) };
   }
@@ -231,10 +254,10 @@ const expand = (s) => norm(s).split(' ').map((w) => AB[w] || w).join(' ');
 const mi = (x, y, c) => Math.hypot((x - c[0]) * KX, (y - c[1]) * KY) / 1609.344;
 export class Search {
   constructor(places, addr) {
-    const p = unpack(places); this.pn = p.meta.names.split('\n'); this.pk = this.pn.map((s) => ' ' + expand(s).replace(/^the (?=.)/, '')); this.px = cumsum(p.x); this.py = cumsum(p.y); this.pc = p.cat; this.pcity = p.city; this.imp = p.imp; this.cats = p.meta.cats; this.pcities = p.meta.cities;
+    const p = unpack(places); this.pn = p.meta.names.split('\n'); this.pk = this.pn.map((s) => ' ' + expand(s).replace(/^the (?=.)/, '')); this.px = cumsum(p.x); this.py = cumsum(p.y); this.pc = p.cat; this.pcity = p.city; this.imp = p.imp; this.cats = p.meta.cats; this.ps = p.st; this.pst = p.meta.streets.split('\n'); this.pcities = p.meta.cities;
     const a = unpack(addr); this.st = a.meta.streets.split('\n'); this.sk = this.st.map((s) => ' ' + expand(s)); this.ac = a.meta.cities; this.ack = this.ac.map(norm); this.as = a.street; this.acity = a.city;
     const r = varints(a.data), n = a.street.length; this.blocks = new Array(n); let x = 0, y = 0;
-    for (let i = 0; i < n; i++) { const c = r.next(), b = new Int32Array(c * 3); let q = 0; for (let k = 0; k < c; k++) { q += r.next(); b[k * 3] = q * 100 + r.next(); x += r.next(); y += r.next(); b[k * 3 + 1] = x; b[k * 3 + 2] = y; } this.blocks[i] = b; }
+    for (let i = 0; i < n; i++) { const c = r.next(), b = new Int32Array(c * 3); let q = 0; for (let k = 0; k < c; k++) { b[k * 3] = q += r.next(); x += r.next(); y += r.next(); b[k * 3 + 1] = x; b[k * 3 + 2] = y; } this.blocks[i] = b; }
     this.byStreet = new Map(); for (let i = 0; i < n; i++) { const s = this.as[i]; if (!this.byStreet.has(s)) this.byStreet.set(s, []); this.byStreet.get(s).push(i); }
   }
   find(q, near = [-122.1522, 47.6076], limit = 8) {
@@ -275,11 +298,14 @@ export class Search {
     if (n > 1) return [t]; for (const w of this.vocab.keys()) if (w.startsWith(t)) return [t];
     let best = t, bs = 0; const lim = t.length > 7 ? 2 : 1; for (const [w, n] of this.vocab) { if (Math.abs(w.length - t.length) > lim || w[0] !== t[0]) continue; const e = edits(w, t, lim); if (e > lim) continue; const v = Math.log2(n + 1) - e * 6 + 20; if (v > bs) { bs = v; best = w; } } return [best];
   }
-  locate(j, num) { // interpolate a house number between known blocks
-    const b = this.blocks[j], n = b.length / 3; let lo = -1, hi = -1; for (let k = 0; k < n; k++) { if (b[k * 3] <= num) lo = k; else { hi = k; break; } }
-    const near = lo < 0 ? hi : hi < 0 ? lo : num - b[lo * 3] < b[hi * 3] - num ? lo : hi, off = Math.abs(b[near * 3] - num); if (off > 160) return null; if (lo < 0 || hi < 0 || b[hi * 3] - b[lo * 3] > 320) return [b[near * 3 + 1] / 1e5, b[near * 3 + 2] / 1e5, off];
-    const t = (num - b[lo * 3]) / (b[hi * 3] - b[lo * 3]); return [(b[lo * 3 + 1] + (b[hi * 3 + 1] - b[lo * 3 + 1]) * t) / 1e5, (b[lo * 3 + 2] + (b[hi * 3 + 2] - b[lo * 3 + 2]) * t) / 1e5, Math.min(off, 30)];
+  locate(j, num) { // find a house number, or work it out from its neighbors on the same side of the street
+    const b = this.blocks[j], n = b.length / 3; let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (b[m * 3] < num) lo = m + 1; else hi = m; } if (lo < n && b[lo * 3] === num) return [b[lo * 3 + 1] / 1e5, b[lo * 3 + 2] / 1e5, 0];
+    const side = (i) => (b[i * 3] - num) % 2 === 0; let p = lo - 1, q = lo; while (p >= 0 && num - b[p * 3] < 320 && !side(p)) p--; while (q < n && b[q * 3] - num < 320 && !side(q)) q++; const okP = p >= 0 && num - b[p * 3] < 320 && side(p), okQ = q < n && b[q * 3] - num < 320 && side(q);
+    if (!okP && !okQ) { p = lo > 0 ? lo - 1 : lo; if (lo < n && Math.abs(b[lo * 3] - num) < Math.abs(b[p * 3] - num)) p = lo; } else if (!okP) p = q; else if (okQ && b[q * 3] - b[p * 3] <= 320) { const t = (num - b[p * 3]) / (b[q * 3] - b[p * 3]), off = Math.min(num - b[p * 3], b[q * 3] - num); return [(b[p * 3 + 1] + (b[q * 3 + 1] - b[p * 3 + 1]) * t) / 1e5, (b[p * 3 + 2] + (b[q * 3 + 2] - b[p * 3 + 2]) * t) / 1e5, Math.min(off, 30)]; } else if (okQ && b[q * 3] - num < num - b[p * 3]) p = q;
+    const off = Math.abs(b[p * 3] - num); return off > 160 ? null : [b[p * 3 + 1] / 1e5, b[p * 3 + 2] / 1e5, off];
   }
+  // the street in a place's address, so directions end on the right road and not the one behind it
+  streetOf(p) { const m = /^\d{1,5}[a-z]?\s+(\S.*)$/i.exec(p.name || ''); if (p.cat === 'address' && m) return m[1]; const X = p.lng * 1e5, Y = p.lat * 1e5; for (let i = 0; i < this.px.length; i++) if (Math.abs(this.px[i] - X) < 25 && Math.abs(this.py[i] - Y) < 25 && this.pn[i] === p.name) return this.pst[this.ps[i]]; return m ? m[1] : ''; }
   nearest(lng, lat, maxMi = 0.06) { let b = null, bd = maxMi; const X = lng * 1e5, Y = lat * 1e5; for (let i = 0; i < this.px.length; i++) { if (Math.abs(this.px[i] - X) > 150 || Math.abs(this.py[i] - Y) > 100) continue; const c = this.cats[this.pc[i]]; if (c === 'city' || c === 'neighborhood') continue; const d = mi(this.px[i] / 1e5, this.py[i] / 1e5, [lng, lat]); if (d < bd) { bd = d; b = { name: this.pn[i], sub: this.pcities[this.pcity[i]], cat: c, lng: this.px[i] / 1e5, lat: this.py[i] / 1e5 }; } } return b; }
 }
 const SMALL = new Set(['the', 'of', 'at', 'in', 'a', 'and', 'on', 'to', 'near']);

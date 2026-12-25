@@ -10,14 +10,15 @@ async function load(name, size, tick) {
 }
 function init() {
   return ready ||= (async () => {
-    const got = {}, sizes = { 'roads.bin.gz': 5.2e6, 'places.bin.gz': 1.9e6, 'addr.bin.gz': 1.9e6 }, all = Object.values(sizes).reduce((a, b) => a + b), t = (k) => (v) => { got[k] = v; postMessage({ progress: Object.values(got).reduce((a, b) => a + b, 0) / all }); };
+    const got = {}, sizes = { 'roads.bin.gz': 5.2e6, 'places.bin.gz': 2.05e6, 'addr.bin.gz': 3.4e6 }, all = Object.values(sizes).reduce((a, b) => a + b), t = (k) => (v) => { got[k] = v; postMessage({ progress: Object.values(got).reduce((a, b) => a + b, 0) / all }); };
     const ph = fetch(new URL('../voice/phrases.json', base)).then((r) => r.json()); const [a, b, c] = await Promise.all(Object.entries(sizes).map(([k, s]) => load(k, s, t(k)))); R = new Roads(a); S = new Search(b, c); phrases = await ph; return true;
   })();
 }
-const snap = (p, h) => R.snap(p.lng, p.lat, h);
+// a place is reached from the road in its address; where you are now, or a dropped pin, is just the nearest road
+const ends = (p, h) => { if (p.me || h != null || p.cat === 'pin') { const s = R.snap(p.lng, p.lat, h); return s ? [s] : []; } const st = S.streetOf(p); return R.access(p, st, p.cat !== 'address' && !/^\d{1,5}[a-z]?\s+\S/i.test(p.name || '')); };
 function plan(a, b, mode, o = {}) {
-  const A = snap(a, o.heading), B = snap(b); if (!A || !B) return null; const r = R.route(A, B, mode, o.heading ?? null); if (!r) return null;
-  const n = narrate(r, { phrases, fromHome: !!o.fromHome, moving: o.heading != null, onRoad: !!a.me && A.m < 25 }); const P = n.P; const { ...route } = r; delete route.pd; delete route.pe;
+  const A = ends(a, o.heading), B = ends(b); if (!A.length || !B.length) return null; const r = R.route(A, B, mode, o.heading ?? null); if (!r) return null;
+  const n = narrate(r, { phrases, fromHome: !!o.fromHome, moving: o.heading != null, onRoad: !!a.me && A[0].m < 25 }); const P = n.P; const { ...route } = r; delete route.pd; delete route.pe;
   return { ...route, mode, steps: n.steps, prof: { h: P.h, st: P.st }, total: n.total, high: n.high, low: n.low, start: n.start, end: n.end, from: a, to: b };
 }
 // how recognisable is this route from its hills alone? 0..1

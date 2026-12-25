@@ -89,9 +89,11 @@ export function roadName(m) {
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 // what he says at a turn, with or without which road it is
-export const lead = (s, names) => (names && (s.name || s.num) && s.lead.length ? [...(s.num && s.short ? [] : [s.lead[0]]), ...(s.num ? [s.num] : []), ...(s.name ? [s.name] : []), ...s.lead.slice(1)] : s.lead);
+// "Just keep going" runs on into what comes next, so there the name waits until he's said which way he's facing
+const runsOn = (s) => s.lead.length > 1 && /^start(\.home)?\.\d$/.test(s.lead[0].id);
+export const lead = (s, names) => (names && s.name && runsOn(s) ? [...s.lead, s.name] : names && (s.name || s.num) && s.lead.length ? [...(s.num && s.short ? [] : [s.lead[0]]), ...(s.num ? [s.num] : []), ...(s.name ? [s.name] : []), ...s.lead.slice(1)] : s.lead);
 // the part he has to get out before the turn
-export const main = (s, names) => { const L = lead(s, names); return L.slice(0, L.length - Math.max(0, s.lead.length - 1)); };
+export const main = (s, names) => { const L = lead(s, names); return runsOn(s) ? L : L.slice(0, L.length - Math.max(0, s.lead.length - 1)); };
 // what he says between turns: with names on, how far it is, then the hills coming up to the next turn. "Half a mile more" only makes sense while driving
 export const beats = (s, names, driving) => (names && s.dist?.length ? [...s.dist.filter((x) => !x.more), ...[...s.dist.filter((x) => x.more && driving), ...s.beats].sort((x, y) => x.d - y.d)] : s.beats);
 // north, south, east, west when it's close to one, otherwise in between

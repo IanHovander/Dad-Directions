@@ -5,7 +5,7 @@ ab4=lambda c:' '.join(f'qx{x.lower()}x' for x in c)
 SPEC={'bbq':'barbecue','nw':'northwest','ne':'northeast','sw':'southwest','se':'southeast','mt':'mount','mt.':'mount','ft.':'fort','ft':'fort','dr':'doctor','dr.':'doctor','jr':'junior','jr.':'junior','sr':'senior','hosp':'hospital','natl':'national','intl':"international",'jcpenney':'qxjx qxcx Penney','ymca':ab4('YMCA'),'ywca':ab4('YWCA'),'at&t':'qxax qxtx and qxtx','aaa':'triple qxax','ste':'saint','a&w':'qxax and qxwx','h&m':'qxhx and qxmx','m&m':'qxmx and qxmx','becu':'becku','safeco':'safeco','ampm':ab4('AMPM'),'ste.':'saint','zoom+care':'zoom care','theater33':'theater thirty three','cvs':ab4('CVS'),'wafd':'wahfed','lemay':'lemay','n':'and',"'n'":'and','w/':'with','pcc':ab4('PCC'),'&':'and','+':'and','triple':'triple','@':'at','x':'qxxx','xxx':'triple qxxx','of&':'of and'}
 ab=lambda c:' '.join(f'qx{x.lower()}x' for x in c)
 def say(n):
-    n=re.sub(r'\b(Mt\.?|Mount) Si\b','Mount Sigh',n)
+    n=re.sub(r'\b(Mt\.?|Mount) Si\b','Mount Sigh',n); n=re.sub(r' Renton Wa$','',n); n=re.sub(r'\bAmc\b','AMC',n)
     n=re.sub(r"[!?*\"“”™®]",'',n).replace('’',"'"); n=re.sub(r'\s*/\s*',' ',n); n=re.sub(r'\b([A-Z])\.\s?(?=[A-Z]\.)',r'\1',n); n=re.sub(r'\b([A-Z]{2,4})\.(?=\s|$)',r'\1',n); n=re.sub(r'(?<=[A-Za-z])-(?=[A-Za-z0-9])|(?<=[0-9])-(?=[A-Za-z])',' ',n); o=[]; W=n.split(); caps=n.isupper() and len(re.sub('[^A-Z]','',n))>5
     for i,w in enumerate(W):
         c=w.strip('.,;:'); l=c.lower()

@@ -8,7 +8,8 @@ def score2(want,got):
         for a in v: g=g.replace(' '+a.replace("'",'')+' ',' '+k+' ')
     w=simple(plain(want)); return 1.0 if g.replace(' ','')==w.replace(' ','') else max(s,score(want,g.strip()) if g.strip() else 0)
 rec=lambda k:(json.load(open(OUT+k+'.json')) if os.path.exists(OUT+k+'.json') else None); n=made=0; T=int(os.environ.get('TRIES',8)); CAR=["And right there on your left, that's it.","And right there on your right, that's it.","You come to a light. Take a right. And right there on your left, that's it."]
-for k in [x['k'] for x in L]:
+SKIP=set(json.load(open(S+'/tried.json'))) if os.path.exists(S+'/tried.json') else set()
+for k in [x['k'] for x in L if x['n'] not in SKIP]:
     for t in range(T):
         if time.time()-T0>lim: print('TIME made',made,'of',n,flush=True); sys.exit()
         g=sherpa_onnx.GenerationConfig(); g.reference_audio=ref; g.reference_sample_rate=rsr; g.num_steps=[5,6,8][t%3]; g.reference_text=RT; g.speed=[.8,.7,.85,.75][t%4]; o=eng.generate(CAR[t%3]+' '+tts(say(N[k]))+'.',g); x=np.array(o.samples,dtype='float32'); sr=o.sample_rate; y=librosa.resample(x,orig_sr=sr,target_sr=16000); r=hear(y,4000,6000); tok,ts=r.tokens,[u-.25 for u in r.timestamps]; txt=''.join(tok); at=[]; c=0

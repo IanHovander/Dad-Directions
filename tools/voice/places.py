@@ -8,7 +8,10 @@ EspeakWrapper.set_library(espeakng_loader.get_library_path()); EspeakWrapper.set
 from phonemizer.backend import EspeakBackend
 es=EspeakBackend('en-us'); LOC=json.load(open(S+'/plocal.json')); flat=lambda t:re.sub(r'[ˈˌː ]','',t).replace('ɚ','əɹ').replace('ɜ','əɹ').replace('ɹɹ','ɹ').replace('ɾ','t').replace('ɔ','ɑ').replace('ᵻ','ɪ').replace('ə','ɪ').replace('ɐ','ɪ').replace('ʌ','ɪ').replace('z','s').replace('d','t')
 ph=lambda t:es.phonemize([t],strip=True)[0]; loc=lambda t:' '.join(LOC.get(w.lower()) or ph(w) for w in t.split())
-L=[x for x in json.load(open(S+'/places.json'))[A0:A1]][wi::wn]; N={x['k']:x['n'] for x in L}; OUT=S+'/places/'; os.makedirs(OUT,exist_ok=True); os.makedirs(V+'/place',exist_ok=True)
+L=json.load(open(S+'/places.json'))[A0:A1]; seen=lambda k:os.path.exists(f'{S}/places/{k}.json'); isok=lambda k:seen(k) and json.load(open(f'{S}/places/{k}.json')).get('ok')
+L=([x for x in L if not isok(x['k'])] if os.environ.get('RETRY') else [x for x in L if not seen(x['k'])])[wi::wn] # RETRY: another go at the ones that failed
+if not L: print('DONE nothing left'); sys.exit()
+L=L; N={x['k']:x['n'] for x in L}; OUT=S+'/places/'; os.makedirs(OUT,exist_ok=True); os.makedirs(V+'/place',exist_ok=True)
 norm=lambda t:re.sub(r'\s+',' ',re.sub(r"[^a-z' ]",' ',nums(re.sub(r'\b([A-Z]{2,5})\b(?!\')',lambda m:' '.join(m[1]) if not re.search('[AEIOU]',m[1]) or len(m[1])<4 else m[1],t.replace('’',"'").replace('&',' and ').replace('-',' '))).lower())).strip()
 def score(want,got): # do the two sound the same? spelling doesn't matter
     w,g=norm(plain(want)),norm(got)
@@ -33,13 +36,13 @@ def clean(x,sr): # same denoise, loudness and trim as his other lines
     x=librosa.resample(x,orig_sr=sr,target_sr=48000); x=x/max(1e-6,np.abs(x).max())*.5; pad=np.zeros(4800,'float32'); p=np.concatenate([pad,x,pad]); q=np.array(dn.run(p,48000).samples,dtype='float32'); m=min(len(q),len(p)); y=sosfiltfilt(hp,.93*q[:m]+.07*p[:m])
     e=np.sqrt(np.convolve(y**2,np.ones(960)/960,'same')); w=np.where(e>e.max()*.02)[0]; y=y[max(0,w[0]-1400):w[-1]+6500]
     e=np.sqrt(np.convolve(y**2,np.ones(2400)/2400,'same')); a=e>e.max()*.2; y=y*(10**(-17/20)/np.sqrt((y[a]**2).mean())); t=.8; q=np.abs(y)>t; y[q]=np.sign(y[q])*(t+(1-t)*np.tanh((np.abs(y[q])-t)/(1-t))*.95); y[:480]*=np.linspace(0,1,480); y[-1400:]*=np.linspace(1,0,1400); return y
-OK=float(os.environ.get('OK','.88')); SP=[.8,.85,.75,.9]; ST=int(os.environ.get('STEPS',5)); made=0; rec=lambda k:(json.load(open(OUT+k+'.json')) if os.path.exists(OUT+k+'.json') else None)
+OK=float(os.environ.get('OK','.88')); SP=json.loads(os.environ.get('SPEEDS','[.8,.75,.85,.7]')); ST=int(os.environ.get('STEPS',5)); made=0; rec=lambda k:(json.load(open(OUT+k+'.json')) if os.path.exists(OUT+k+'.json') else None)
 for tier in range(0,len(L),40):
   for rnd,B in enumerate(json.loads(os.environ.get('BATCH','[5,4,3,2]'))):
     todo=[x['k'] for x in L[tier:tier+40] if not (rec(x['k']) or {}).get('ok')]
     for q in range(0,len(todo),B):
         if time.time()-T0>lim: print('TIME made',made,flush=True); sys.exit()
-        ks=todo[q:q+B]; t0=time.time(); g=sherpa_onnx.GenerationConfig(); g.reference_audio=ref; g.reference_sample_rate=rsr; g.num_steps=ST; g.reference_text=RT; g.speed=SP[rnd%4]
+        ks=todo[q:q+B]; t0=time.time(); g=sherpa_onnx.GenerationConfig(); g.reference_audio=ref; g.reference_sample_rate=rsr; g.num_steps=ST; g.reference_text=RT; g.speed=SP[rnd%len(SP)]
         o=eng.generate(' '.join("That's it. "+tts(say(N[k]))+'.' for k in ks),g); x=np.array(o.samples,dtype='float32'); sr=o.sample_rate
         if len(x)<3000: continue
         y=librosa.resample(x,orig_sr=sr,target_sr=16000); r=hear(y,4000,6000); tok,ts=r.tokens,[u-.25 for u in r.timestamps]; txt=''.join(tok); at=[]; c=0

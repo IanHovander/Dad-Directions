@@ -18,6 +18,8 @@ Then open http://localhost:8080. There is nothing to install or build.
 
 The whole site is the `docs` folder: plain files, no server code and no API keys. Any static web host will do, as long as it uses **https** (phones only share their location with https pages).
 
+For GitHub Pages: in the repository's Settings, open Pages, choose "Deploy from a branch", then this branch and the `/docs` folder. On a free GitHub plan the repository has to be public first, which also makes the voice recordings public.
+
 After changing anything in `docs/data`, `docs/vendor` or `docs/voice`, change `ubw-1` at the top of `docs/sw.js` to `ubw-2` (and so on), so phones that already saved the site fetch the new files.
 
 ## Checks

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Uphill Both Ways</title>
+<meta name="description" content="Driving directions the way Dad gives them: by the hills.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#24503c">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Uphill">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-view="explore">
+<div id="map" aria-label="Map"></div>
+
+<div id="loading" role="status"><div class="mark" aria-hidden="true"></div><b>Uphill Both Ways</b><span id="loadmsg">Learning the hills…</span><div class="bar"><i id="loadbar"></i></div></div>
+
+<div id="panel">
+  <div id="searchcard" class="card">
+    <button class="ic" id="menuBtn" aria-label="Menu"></button>
+    <input id="q" type="search" placeholder="Where do you want to go?" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Search for a place or address">
+    <button class="ic" id="qClear" aria-label="Clear search" hidden></button>
+    <button class="ic go" id="dirBtn" aria-label="Directions"></button>
+  </div>
+  <div id="chips" class="chips"></div>
+  <div id="results" class="card" hidden></div>
+  <section id="sheet" class="card" hidden aria-live="polite"></section>
+</div>
+
+<div id="mapbtns">
+  <button class="ic fab" id="layersBtn" aria-label="Map layers"></button>
+  <button class="ic fab" id="tiltBtn" aria-label="Show the hills in 3D" aria-pressed="false"></button>
+  <button class="ic fab" id="compassBtn" aria-label="Point north" hidden></button>
+  <button class="ic fab" id="locBtn" aria-label="Show my location"></button>
+  <span class="zoom"><button class="ic fab" id="zin" aria-label="Zoom in"></button><button class="ic fab" id="zout" aria-label="Zoom out"></button></span>
+</div>
+
+<div id="nav" hidden>
+  <div id="navtop"><div class="row"><span id="navic" aria-hidden="true"></span><div><div id="navdad"></div><div id="navsub"></div></div></div><div id="navthen"></div></div>
+  <div id="navbot" class="card">
+    <button class="ic" id="navmute" aria-label="Mute"></button>
+    <div id="navstat"><b id="naveta"></b><span id="navinfo"></span></div>
+    <button id="navend">End</button>
+    <div id="navprof"></div>
+  </div>
+  <button id="navrecenter" class="pill" hidden>Back to the road</button>
+</div>
+
+<div id="scrim" hidden></div>
+<aside id="menu" hidden aria-label="Menu"></aside>
+<div id="toast" role="status" hidden></div>
+<script src="vendor/maplibre-contour.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

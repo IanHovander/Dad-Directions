@@ -1,0 +1,19 @@
+import { gradeColor } from './mapstyle.js';
+const FT = 3.28084, NS = 'http://www.w3.org/2000/svg'; const el = (n, a, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); p?.append(e); return e; };
+export const ft = (x) => Math.round(x).toLocaleString('en-US') + ' ft';
+export const gradeAt = (P, d) => { const i = Math.max(1, Math.min(P.h.length - 2, Math.round(d / P.st))), k = Math.max(1, Math.round(60 / P.st)), a = Math.max(0, i - k), b = Math.min(P.h.length - 1, i + k); return (P.h[b] - P.h[a]) / FT / ((b - a) * P.st) * 100; };
+export const heightAt = (P, d) => { const x = Math.max(0, Math.min(P.h.length - 1.001, d / P.st)), i = Math.floor(x); return P.h[i] + (P.h[i + 1] - P.h[i]) * (x - i); };
+// Elevation profile. Colour shows climbing vs dropping; opts.onmove(distance|null) follows the finger.
+export function profile(box, P, { H = 132, labels = true, turns = [], onmove, bare = false } = {}) {
+  box.textContent = ''; box.classList.add('prof'); const W = box.clientWidth || 340, n = P.h.length, len = (n - 1) * P.st; let lo = Infinity, hi = -Infinity, il = 0, ih = 0; P.h.forEach((v, i) => { if (v < lo) { lo = v; il = i; } if (v > hi) { hi = v; ih = i; } });
+  const pad = Math.max(0, 50 - (hi - lo)) / 2, y0 = lo - pad, y1 = hi + pad, top = labels ? 24 : 5, bot = labels ? 22 : 3, X = (d) => d / len * W, Y = (h) => H - bot - (h - y0) / (y1 - y0) * (H - top - bot);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Elevation from ${ft(P.h[0])} to ${ft(P.h[n - 1])}, lowest ${ft(lo)}, highest ${ft(hi)}` }, box); svg.style.height = H + 'px'; const N = Math.min(n - 1, Math.max(30, Math.round(W / 3)));
+  el('line', { x1: 0, x2: W, y1: H - bot, y2: H - bot, stroke: '#cfc8b1', 'stroke-width': 1 }, svg);
+  for (let i = 0; i < N; i++) { const a = i / N * len, b = (i + 1) / N * len, c = bare ? '#5b665e' : gradeColor(gradeAt(P, (a + b) / 2)), xa = X(a), xb = X(b) + 0.4, ya = Y(heightAt(P, a)), yb = Y(heightAt(P, b)); el('path', { d: `M${xa} ${H - bot}V${ya}L${xb} ${yb}V${H - bot}Z`, fill: c, opacity: 0.28 }, svg); el('line', { x1: xa, y1: ya, x2: xb, y2: yb, stroke: c, 'stroke-width': 3, 'stroke-linecap': 'round' }, svg); }
+  for (const t of turns) { const x = X(t); el('circle', { cx: x, cy: Y(heightAt(P, t)), r: 4, fill: '#fffdf6', stroke: '#1d2a22', 'stroke-width': 2 }, svg); }
+  if (labels) { const put = (i, y, t, anc) => { const x = X(i * P.st), a = anc || (x < 46 ? 'start' : x > W - 46 ? 'end' : 'middle'); el('text', { x: a === 'start' ? Math.max(0, x) : a === 'end' ? Math.min(W, x) : x, y, 'text-anchor': a }, svg).textContent = t; }; put(ih, Math.max(13, Y(hi) - 9), ft(hi)); put(il, H - 5, ft(lo)); }
+  const cur = el('g', { visibility: 'hidden' }, svg); const ln = el('line', { y1: top - 8, y2: H - bot, stroke: '#1d2a22', 'stroke-width': 1.5 }, cur), dt = el('circle', { r: 5.5, fill: '#1d2a22', stroke: '#fff', 'stroke-width': 2 }, cur); let tip;
+  const at = (d) => { if (d == null) { cur.setAttribute('visibility', 'hidden'); tip?.remove(); tip = null; return; } const x = X(d); cur.setAttribute('visibility', 'visible'); ln.setAttribute('x1', x); ln.setAttribute('x2', x); dt.setAttribute('cx', x); dt.setAttribute('cy', Y(heightAt(P, d))); };
+  if (onmove) { const mv = (e) => { const r = svg.getBoundingClientRect(), d = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * len; at(d); if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; box.append(tip); } const g = gradeAt(P, d); tip.textContent = `${ft(heightAt(P, d))}, ${Math.abs(g) < 1.1 ? 'flat' : (g > 0 ? 'climbing ' : 'dropping ') + Math.abs(g).toFixed(0) + '%'}`; tip.style.left = Math.max(70, Math.min(r.width - 70, X(d) * r.width / W)) + 'px'; onmove(d); }; const out = () => { at(null); onmove(null); }; box.onpointermove = mv; box.onpointerdown = mv; box.onpointerleave = out; box.onpointercancel = out; }
+  return { at };
+}

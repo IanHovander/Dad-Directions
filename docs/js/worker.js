@@ -1,6 +1,6 @@
 import { Roads, Search } from './engine.js';
 import { narrate, smooth, features } from './narrator.js';
-let R, S, phrases, should, ready;
+let R, S, phrases, should, places, ready;
 const base = new URL('../data/', import.meta.url);
 async function load(name, size, tick) {
   const r = await fetch(new URL(name, base)); if (!r.ok) throw new Error(`Could not load ${name}`); const rd = r.body.getReader(), parts = []; let n = 0;
@@ -11,14 +11,14 @@ async function load(name, size, tick) {
 function init() {
   return ready ||= (async () => {
     const got = {}, sizes = { 'roads.bin.gz': 5.2e6, 'places.bin.gz': 2.05e6, 'addr.bin.gz': 3.4e6 }, all = Object.values(sizes).reduce((a, b) => a + b), t = (k) => (v) => { got[k] = v; postMessage({ progress: Object.values(got).reduce((a, b) => a + b, 0) / all }); };
-    const ph = fetch(new URL('../voice/phrases.json', base)).then((r) => r.json()), sh = fetch(new URL('../voice/should.json', base)).then((r) => (r.ok ? r.json() : [])).catch(() => []), ex = fetch(new URL('exits.json', base)).then((r) => r.json()).catch(() => ({})); const [a, b, c] = await Promise.all(Object.entries(sizes).map(([k, s]) => load(k, s, t(k)))); R = new Roads(a); R.exits = await ex; S = new Search(b, c); phrases = await ph; should = new Set(await sh); return true;
+    const ph = fetch(new URL('../voice/phrases.json', base)).then((r) => r.json()), sh = fetch(new URL('../voice/should.json', base)).then((r) => (r.ok ? r.json() : [])).catch(() => []), pl = fetch(new URL('../voice/places.json', base)).then((r) => (r.ok ? r.json() : [])).catch(() => []), ex = fetch(new URL('exits.json', base)).then((r) => r.json()).catch(() => ({})); const [a, b, c] = await Promise.all(Object.entries(sizes).map(([k, s]) => load(k, s, t(k)))); R = new Roads(a); R.exits = await ex; S = new Search(b, c); phrases = await ph; should = new Set(await sh); places = new Set(await pl); return true;
   })();
 }
 // a place is reached from the road in its address; where you are now, or a dropped pin, is just the nearest road
 const ends = (p, h) => { if (p.me || h != null || p.cat === 'pin') { const s = R.snap(p.lng, p.lat, h); return s ? [s] : []; } const st = S.streetOf(p); return R.access(p, st, p.cat !== 'address' && !/^\d{1,5}[a-z]?\s+\S/i.test(p.name || '')); };
 function plan(a, b, mode, o = {}) {
   const A = ends(a, o.heading), B = ends(b); if (!A.length || !B.length) return null; const r = R.route(A, B, mode, o.heading ?? null); if (!r) return null;
-  const n = narrate(r, { phrases, fromHome: !!o.fromHome, moving: o.heading != null, onRoad: !!a.me && A[0].m < 25, every: !!o.every, should, to: b, toHome: !!o.toHome }); const P = n.P; const { ...route } = r; delete route.pd; delete route.pe;
+  const n = narrate(r, { phrases, fromHome: !!o.fromHome, moving: o.heading != null, onRoad: !!a.me && A[0].m < 25, every: !!o.every, should, places, to: b, toHome: !!o.toHome }); const P = n.P; const { ...route } = r; delete route.pd; delete route.pe;
   return { ...route, mode, steps: n.steps, prof: { h: P.h, st: P.st }, total: n.total, high: n.high, low: n.low, start: n.start, end: n.end, from: a, to: b, toHome: !!o.toHome };
 }
 // how recognisable is this route from its hills alone? 0..1

@@ -19,7 +19,7 @@ export class Voice {
   skipHills() { this.q = this.q.filter((x) => { if (x.it.k == null) return true; x.done?.(); return false; }); }
   async run() {
     if (this.busy) return; this.busy = true; const t = this.token;
-    while (this.q.length && t === this.token) { const { it, onitem, done } = this.q.shift(); this.now = { it }; onitem?.(it); try { if (this.mode === 'dad' && this.clips.has(it.id) && this.ctx) await this.play(it.id, t); else await this.phone(it.text, t); } catch { await this.phone(it.text, t); } done?.(); if (t === this.token) await new Promise((r) => setTimeout(r, 190)); }
+    while (this.q.length && t === this.token) { const { it, onitem, done } = this.q.shift(); this.now = { it }; onitem?.(it); const his = it.id?.startsWith('place/'); /* the name of the place is only ever said in his voice */ try { if (this.mode === 'dad' && this.clips.has(it.id) && this.ctx) await this.play(it.id, t); else if (!his) await this.phone(it.text, t); } catch { if (!his) await this.phone(it.text, t); } done?.(); if (t === this.token) await new Promise((r) => setTimeout(r, 190)); }
     if (t === this.token) { this.busy = false; this.now = null; }
   }
   async play(id, t) { const b = await this.clip(id); if (t !== this.token) return; await new Promise((r) => { const s = this.src = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.ctx.destination); s.onended = r; s.start(); if (this.now) this.now.end = performance.now() + b.duration * 1000; setTimeout(r, b.duration * 1000 + 700); }); }

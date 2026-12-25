@@ -104,7 +104,7 @@ function headingOver(route, a, b) { // compass bearing of the road between two d
   const x = at(a), y = at((a + b) / 2), z = at(b), h = (p, q) => Math.atan2(q[0] - p[0], q[1] - p[1]) * 180 / Math.PI; return Math.abs(((h(y, z) - h(x, y)) % 360 + 540) % 360 - 180) > 24 ? null : h(x, z);
 }
 
-export function narrate(route, { phrases, fromHome = false, moving = false, onRoad = false, every = false, should = new Set(), to = null, toHome = false, rnd = Math.random } = {}) {
+export function narrate(route, { phrases, fromHome = false, moving = false, onRoad = false, every = false, should = new Set(), places = new Set(), to = null, toHome = false, rnd = Math.random } = {}) {
   const P = smooth(route), used = {}, count = {}; for (const k in phrases) { const b = k.replace(/\.\d+$/, ''); count[b] = (count[b] || 0) + 1; }
   const say = (k) => { const n = count[k]; if (!n) throw new Error('no phrase ' + k); used[k] = (used[k] ?? (Math.round(route.dist) + k.length) % n - 1) + 1; const id = `${k}.${used[k] % n + 1}`; return { id, text: phrases[id] }; };
   const men = route.men.slice(), steps = [], bends = curves(route, P); let lastFar = -9, lastTip = -9, leans = 0;
@@ -164,7 +164,7 @@ export function narrate(route, { phrases, fromHome = false, moving = false, onRo
     push({ type: m.type, ...(num ? { num, short: m.type === 'exit' && m.dir !== 'left' && /plain|up|down/.test(ctx) } : {}), dir: m.dir, ctl: m.ctl, ctx, lead, said: /ferry|uturn/.test(m.type) ? '' : roadName(m) }, i);
   });
   const h0 = P.at(0), h1 = P.at(route.dist); const end = { type: 'arrive', dir: route.side || 'straight', lead: [say(route.side ? 'arrive.' + route.side : 'arrive')], beats: [], dist: [], d: route.dist, len: 0, elev: h1, up: 0, down: 0 }; steps.push(end);
-  const spot = every ? '' : toHome ? "You're home" : named(to) ? placeName(to.name) : ''; if (spot) end.place = { id: 'place/' + placeSlug(spot), text: spot + '.' }; // "that's it. Best Wok." Never in the game, where it's the answer
+  const spot = every ? '' : toHome ? "You're home" : named(to) ? placeName(to.name) : ''; if (spot && places.has(placeSlug(spot))) end.place = { id: 'place/' + placeSlug(spot), text: spot + '.' }; // "that's it. Best Wok." Only names he's recorded, and never in the game, where it's the answer
   let lastSaid = '', guessed = false; for (const s of steps) if (s.said) { if (s.said === lastSaid && s.type === 'fork') s.said = ''; else lastSaid = s.said; if (s.said) { const k = slug(s.said); guessed = !guessed && should.has(k) && s.type === 'turn' && rnd() < 0.6; s.name = guessed ? { id: 'should/' + k, text: `It should be ${s.said}.` } : { id: 'road/' + k, text: `That's ${s.said}.` }; } } // which road that is
   for (const s of steps) { s.named = [...lead(s, true), ...beats(s, true)].map((x) => x.text).join(' '); s.dad = [...s.lead, ...s.beats].map((x) => x.text).join(' '); }
   let hi = 0, lo = 0; for (let i = 1; i < P.n; i++) { if (P.h[i] > P.h[hi]) hi = i; if (P.h[i] < P.h[lo]) lo = i; }

@@ -1,0 +1,3 @@
+# Lets Netlify publish this repository with no settings to fill in.
+[build]
+  publish = "docs"

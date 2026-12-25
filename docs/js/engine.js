@@ -218,13 +218,13 @@ class Heap {
 }
 
 // ---------- search ----------
-const AB = { n: 'north', s: 'south', e: 'east', w: 'west', ne: 'northeast', nw: 'northwest', se: 'southeast', sw: 'southwest', st: 'street', str: 'street', ave: 'avenue', av: 'avenue', rd: 'road', dr: 'drive', blvd: 'boulevard', ln: 'lane', ct: 'court', pl: 'place', hwy: 'highway', pkwy: 'parkway', cir: 'circle', ter: 'terrace', trl: 'trail', hs: 'high school', mt: 'mount', ft: 'fort', mtn: 'mountain', ctr: 'center', univ: 'university' };
+const AB = { theatre: 'theater', centre: 'center', n: 'north', s: 'south', e: 'east', w: 'west', ne: 'northeast', nw: 'northwest', se: 'southeast', sw: 'southwest', st: 'street', str: 'street', ave: 'avenue', av: 'avenue', rd: 'road', dr: 'drive', blvd: 'boulevard', ln: 'lane', ct: 'court', pl: 'place', hwy: 'highway', pkwy: 'parkway', cir: 'circle', ter: 'terrace', trl: 'trail', hs: 'high school', mt: 'mount', ft: 'fort', mtn: 'mountain', ctr: 'center', univ: 'university' };
 export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ'’.]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 const expand = (s) => norm(s).split(' ').map((w) => AB[w] || w).join(' ');
 const mi = (x, y, c) => Math.hypot((x - c[0]) * KX, (y - c[1]) * KY) / 1609.344;
 export class Search {
   constructor(places, addr) {
-    const p = unpack(places); this.pn = p.meta.names.split('\n'); this.pk = this.pn.map((s) => ' ' + expand(s)); this.px = cumsum(p.x); this.py = cumsum(p.y); this.pc = p.cat; this.pcity = p.city; this.imp = p.imp; this.cats = p.meta.cats; this.pcities = p.meta.cities;
+    const p = unpack(places); this.pn = p.meta.names.split('\n'); this.pk = this.pn.map((s) => ' ' + expand(s).replace(/^the (?=.)/, '')); this.px = cumsum(p.x); this.py = cumsum(p.y); this.pc = p.cat; this.pcity = p.city; this.imp = p.imp; this.cats = p.meta.cats; this.pcities = p.meta.cities;
     const a = unpack(addr); this.st = a.meta.streets.split('\n'); this.sk = this.st.map((s) => ' ' + expand(s)); this.ac = a.meta.cities; this.ack = this.ac.map(norm); this.as = a.street; this.acity = a.city;
     const r = varints(a.data), n = a.street.length; this.blocks = new Array(n); let x = 0, y = 0;
     for (let i = 0; i < n; i++) { const c = r.next(), b = new Int32Array(c * 3); let q = 0; for (let k = 0; k < c; k++) { q += r.next(); b[k * 3] = q * 100 + r.next(); x += r.next(); y += r.next(); b[k * 3 + 1] = x; b[k * 3 + 2] = y; } this.blocks[i] = b; }
@@ -232,7 +232,7 @@ export class Search {
   }
   find(q, near = [-122.1522, 47.6076], limit = 8) {
     const out = [], ll = q.match(/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/); if (ll) return [{ name: 'Dropped pin', sub: `${(+ll[1]).toFixed(5)}, ${(+ll[2]).toFixed(5)}`, lat: +ll[1], lng: +ll[2], cat: 'pin' }];
-    const raw = q.replace(/\b(wa|washington)\b\s*(\d{5})?\s*$/i, '').replace(/\b98\d{3}\b/, ''); const e = expand(raw); if (!e) return out; const tk = e.split(' ');
+    const raw = q.replace(/(,\s*(wa|washington)|\bwa)\b\s*(\d{5})?\s*$/i, '').replace(/[\s,]+98\d{3}\s*$/, ''); const e = expand(raw); if (!e) return out; const tk = e.split(' ');
     const m = raw.match(/^\s*(\d{1,5})[a-z]?\s+(.+)$/i);
     if (m) { // street address
       const num = +m[1]; let rest = expand(m[2].split(',')[0]).split(' '), cityQ = m[2].includes(',') ? norm(m[2].split(',').slice(1).join(' ')) : null; const tries = [[rest, cityQ]]; if (!cityQ) for (let k = 1; k <= 3 && rest.length - k >= 1; k++) tries.push([rest.slice(0, -k), rest.slice(-k).join(' ')]);
@@ -241,11 +241,32 @@ export class Search {
         for (const j of this.byStreet.get(i) || []) { if (cq && !this.ack[this.acity[j]].startsWith(cq)) continue; const h = this.locate(j, num); if (!h) continue; out.push({ name: `${num} ${this.st[i]}`, sub: this.ac[this.acity[j]] + ', WA', lng: h[0], lat: h[1], cat: 'address', s: 60 - h[2] / 12 + (cq ? 12 : 0) - (s.length - r.join(' ').length) * 0.8 - Math.min(30, mi(h[0], h[1], near) * 0.9) }); }
       }
     }
-    for (let i = 0; i < this.pk.length; i++) { const k = this.pk[i]; const w = tokens(k, tk); if (!w) continue; const x = this.px[i] / 1e5, y = this.py[i] / 1e5, d = mi(x, y, near), c = this.cats[this.pc[i]]; out.push({ i, name: this.pn[i], sub: this.pcities[this.pcity[i]], lng: x, lat: y, cat: c, s: 22 + w * 8 + (k.length === e.length + 1 ? 24 : 0) + (this.imp[i] - 1) * 5 - (k.length - e.length) * 0.25 - Math.min(30, d * 0.75) }); }
+    this.extra ||= (() => { const cat = this.cats.map((c) => ` ${c.replace(/_/g, ' ')}${KIND[c] ? ' ' + KIND[c] : ''}`), city = this.pcities.map((c) => ' ' + norm(c)); return { cat, city }; })();
+    const scan = (tk, off = 0) => { // every word has to be in the name, or be the town or the kind of place ("crossroads mall", "costco issaquah")
+      const must = tk.filter((t) => !SMALL.has(t)), words = must.length ? must : tk, len = words.join(' ').length, full = ' ' + tk.join(' ').replace(/^the (?=.)/, ''), hit = [], twin = new Map();
+      for (let i = 0; i < this.pk.length; i++) {
+        const k = this.pk[i]; let inName = 0, inTown = 0, inKind = 0, front = 0, ok = true;
+        for (let t = 0; t < words.length; t++) { const f = ' ' + words[t], at = k.indexOf(f); if (at >= 0) { inName++; if (!t && !at) front = 1; } else if (words[t].length > 2 && this.extra.city[this.pcity[i]].includes(f)) inTown++; else if (words[t].length > 2 && this.extra.cat[this.pc[i]].includes(f)) inKind++; else { ok = false; break; } }
+        if (!ok || !inName) continue; const x = this.px[i] / 1e5, y = this.py[i] / 1e5, exact = k === full || (inName < words.length && words.filter((t) => k.includes(' ' + t)).join(' ').length === k.length - 1), big = this.imp[i] - 1; let more = 0;
+        if (exact && big) { const g = k + '|' + this.pcity[i]; more = twin.get(g); if (more === undefined) twin.set(g, more = 1); else twin.set(g, ++more); }
+        hit.push({ i, name: this.pn[i], sub: this.pcities[this.pcity[i]], lng: x, lat: y, cat: this.cats[this.pc[i]], g: more ? k + '|' + this.pcity[i] : null, s: 30 + front * 8 + off + (exact ? 24 : 0) + big * 5 + inTown * 3 + (inKind && big ? 2 : 0) + (inKind && this.cats[this.pc[i]] !== 'shopping_mall' && KIND[this.cats[this.pc[i]]]?.split(' ').some((w) => k.includes(' ' + w)) ? 5 : 0) + (exact && this.cats[this.pc[i]] === 'peak' ? 18 : 0) + (STORES.has(this.cats[this.pc[i]]) ? 4 : 0) - inKind * 3 - (k.length - len) * 0.25 - Math.min(30, mi(x, y, near) * 0.75) });
+      }
+      for (const h of hit) if (h.g) h.s += Math.min(12, 4 * Math.log2(twin.get(h.g))); return hit; };
+    let hits = scan(tk);
+    if (m && !hits.length && !out.length && m[2].length > 3) return this.find(m[2], near, limit); // no such number: offer the street or place itself
+    if (!hits.length && !out.length && !m) { const fixed = tk.flatMap((t) => this.spell(t)); if (fixed.join() !== tk.join()) hits = scan(fixed, -4); if (!hits.length && fixed.length > 1 && !this.sk.some((k) => tokens(k, fixed))) for (let d = fixed.length - 1; d >= 0 && !hits.length; d--) if (fixed.some((t, i) => i !== d && t.length > 3)) hits = scan(fixed.filter((_, i) => i !== d), -10); }
+    out.push(...hits);
     if (!m) { for (let i = 0; i < this.sk.length; i++) { const w = tokens(this.sk[i], tk); if (!w) continue; for (const j of this.byStreet.get(i) || []) { const b = this.blocks[j], k = Math.floor(b.length / 6) * 3, x = b[k + 1] / 1e5, y = b[k + 2] / 1e5; out.push({ name: this.st[i], sub: this.ac[this.acity[j]] + ', WA', lng: x, lat: y, cat: 'street', s: 14 + w * 6 - (this.sk[i].length - e.length) * 0.4 - Math.min(30, mi(x, y, near)) }); } } }
     out.sort((a, b) => b.s - a.s); const seen = new Set(), res = [];
     for (const o of out) { const k = o.name.toLowerCase() + '|' + (o.cat === 'address' || o.cat === 'street' ? o.sub : Math.round(o.lat * 150) + ',' + Math.round(o.lng * 100)); if (seen.has(k)) continue; seen.add(k); o.mi = mi(o.lng, o.lat, near); delete o.s; res.push(o); if (res.length >= limit) break; }
     return res;
+  }
+  spell(t) { // nearest real word for a typo, or two words run together
+    if (!this.vocab) { this.vocab = new Map(); for (const l of [this.pk, this.sk]) for (const k of l) for (const w of k.split(' ')) if (w.length > 2) this.vocab.set(w, (this.vocab.get(w) || 0) + 1); for (const c of this.extra.cat) for (const w of c.split(' ')) if (w.length > 2) this.vocab.set(w, (this.vocab.get(w) || 0) + 5); }
+    if (t.length < 4 || /\d/.test(t)) return [t]; const n = this.vocab.get(t) || 0, many = 20 * (n + 1);
+    for (let i = 4; i <= t.length - 3; i++) if ((this.vocab.get(t.slice(0, i)) || 0) > many && (this.vocab.get(t.slice(i)) || 0) > many) return [t.slice(0, i), t.slice(i)];
+    if (n > 1) return [t]; for (const w of this.vocab.keys()) if (w.startsWith(t)) return [t];
+    let best = t, bs = 0; const lim = t.length > 7 ? 2 : 1; for (const [w, n] of this.vocab) { if (Math.abs(w.length - t.length) > lim || w[0] !== t[0]) continue; const e = edits(w, t, lim); if (e > lim) continue; const v = Math.log2(n + 1) - e * 6 + 20; if (v > bs) { bs = v; best = w; } } return [best];
   }
   locate(j, num) { // interpolate a house number between known blocks
     const b = this.blocks[j], n = b.length / 3; let lo = -1, hi = -1; for (let k = 0; k < n; k++) { if (b[k * 3] <= num) lo = k; else { hi = k; break; } }
@@ -254,5 +275,9 @@ export class Search {
   }
   nearest(lng, lat, maxMi = 0.06) { let b = null, bd = maxMi; const X = lng * 1e5, Y = lat * 1e5; for (let i = 0; i < this.px.length; i++) { if (Math.abs(this.px[i] - X) > 150 || Math.abs(this.py[i] - Y) > 100) continue; const c = this.cats[this.pc[i]]; if (c === 'city' || c === 'neighborhood') continue; const d = mi(this.px[i] / 1e5, this.py[i] / 1e5, [lng, lat]); if (d < bd) { bd = d; b = { name: this.pn[i], sub: this.pcities[this.pcity[i]], cat: c, lng: this.px[i] / 1e5, lat: this.py[i] / 1e5 }; } } return b; }
 }
+const SMALL = new Set(['the', 'of', 'at', 'in', 'a', 'and', 'on', 'to', 'near']);
+const STORES = new Set(['superstore', 'wholesaler', 'warehouse_club_store', 'department_store', 'grocery_store', 'hardware_home_and_garden_store']);
+const KIND = { shopping_mall: 'mall shopping center', hospital: 'medical center', college_university: 'campus', airport: 'airport', ferry_service: 'ferry terminal dock', stadium_arena: 'stadium arena', superstore: 'store', grocery_store: 'store market', coffee_shop: 'cafe coffee', gas_station: 'gas' };
+function edits(a, b, lim) { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const q = [i]; let lo = i; for (let j = 1; j <= b.length; j++) { q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); lo = Math.min(lo, q[j]); } if (lo > lim) return lo; p = q; } return p[b.length]; }
 // all query words must start a word in the text; returns 1..2 (2 = matches from the front)
 function tokens(text, tk) { let first = 0; for (let i = 0; i < tk.length; i++) { const p = text.indexOf(' ' + tk[i]); if (p < 0) return 0; if (i === 0 && p === 0) first = 1; } return 1 + first; }

@@ -44,7 +44,7 @@ body[data-view=nav] #panel,body[data-view=nav] #mapbtns{display:none}body[data-v
 #results{max-height:58vh}
 #sheet{position:fixed;left:0;right:0;bottom:0;margin:0;border-radius:20px 20px 0 0;max-height:46dvh;padding:22px 18px calc(18px + var(--sb));transition:max-height .25s}#sheet.tall{max-height:88dvh}#sheet::before{content:"";position:absolute;top:8px;left:50%;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:#cfc8b1}.grab{position:absolute;top:0;left:60px;right:60px;height:26px;z-index:2}
 body:not([data-view=explore]) #mapbtns{bottom:auto;top:calc(70px + var(--st))}body[data-view=route] #mapbtns,body[data-view=decode] #mapbtns{top:calc(12px + var(--st))}.zoom{display:none}
-.steps p{font-size:18px}.acts:has(#hear){top:-22px}
+.steps p{font-size:18px}.acts:has(#hear){top:-22px}.acts:has(#dgo){position:sticky;bottom:calc(-18px - var(--sb));background:var(--paper);padding:10px 0 14px;margin-top:2px}
 .maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{bottom:var(--sb)}body[data-view=nav] .maplibregl-ctrl-bottom-left{display:none}body[data-view=nav] .maplibregl-ctrl-bottom-right{bottom:calc(150px + var(--sb))}
 }
 @media(min-width:761px){.grab{display:none}#sheet .x{right:8px}}

@@ -22,7 +22,10 @@ export const ask = (fn, ...args) => new Promise((ok, no) => { waits.set(++seq, [
 
 export const app = { view: 'explore', me: null, home: store.get('home', null), voice: new Voice(), names: store.get('names', false), store, from: null, to: null, place: null, plans: [], plan: null };
 app.voice.mode = store.get('voice', 'dad');
-export function setView(v) { app.view = v; document.body.dataset.view = v; $('sheet').classList.remove('tall'); }
+let ours = location.hash; if (!history.state) history.replaceState({ base: 1 }, '');
+const deeper = () => { if (!history.state?.in) history.pushState({ in: 1 }, ''); };
+export function setHash(h) { history.replaceState(history.state, '', location.pathname + location.search + (h ? '#' + h : '')); ours = location.hash; }
+export function setView(v) { if (v !== 'explore') deeper(); app.view = v; document.body.dataset.view = v; $('sheet').classList.remove('tall'); }
 export const isPhone = () => innerWidth <= 760;
 let toastT; export function toast(m, ms = 4200) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => ($('toast').hidden = true), ms); }
 
@@ -44,7 +47,7 @@ const start = app.home || SCHOOL;
 export const map = app.map = new maplibregl.Map({ container: 'map', style: st, center: [start.lng, start.lat], zoom: 13, minZoom: 6.5, maxZoom: 19, maxBounds: [[-125.6, 45.7], [-118.7, 49.5]], attributionControl: false, maxPitch: 75, canvasContextAttributes: { antialias: true } });
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right'); map.addControl(new maplibregl.ScaleControl({ unit: 'imperial', maxWidth: 90 }), isPhone() ? 'bottom-left' : 'bottom-right');
 map.on('error', (e) => console.warn('map:', e.error?.message || e));
-const mapReady = new Promise((r) => { map.once('style.load', () => addImages(map)); map.on('load', () => { routeLayers(); r(); }); });
+const mapReady = new Promise((r) => { map.once('style.load', () => { addImages(map); routeLayers(); r(); }); });
 mapReady.then(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
 function routeLayers() {
   const empty = { type: 'FeatureCollection', features: [] }, before = 'roadn2', W = (a, b) => ['interpolate', ['linear'], ['zoom'], 9, a, 16, b];
@@ -54,12 +57,13 @@ function routeLayers() {
   map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-width': W(5, 11), 'line-gradient': ['step', ['line-progress'], '#8b8f86', 1, '#8b8f86'] } }, before);
 }
 const line = (pts, props = {}) => ({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: pts } });
+let wantRoute, wantAlts; // asked for before the map was ready
 export function drawRoute(p) { // each stretch coloured by how steep it is
-  const src = map.getSource('route'); if (!src) return; if (!p) { src.setData({ type: 'FeatureCollection', features: [] }); return; }
+  const src = map.getSource('route'); wantRoute = p; if (!src) { mapReady.then(() => wantRoute === p && drawRoute(p)); return; } if (!p) { src.setData({ type: 'FeatureCollection', features: [] }); return; }
   const n = Math.min(220, Math.max(12, Math.round(p.dist / 60))), g = ['step', ['line-progress'], gradeColor(gradeAt(p.prof, 0))]; let last = g[2]; for (let i = 1; i < n; i++) { const c = gradeColor(gradeAt(p.prof, (i + 0.5) / n * p.dist)); if (c !== last) { g.push(i / n, c); last = c; } } if (g.length < 4) g.push(1, last);
   src.setData(line(p.pts)); map.setPaintProperty('route', 'line-gradient', g);
 }
-export const drawAlts = (list) => map.getSource('alt')?.setData({ type: 'FeatureCollection', features: list.map((p) => line(p.pts, { color: p.color, op: p.op })) });
+export const drawAlts = (list) => { wantAlts = list; const src = map.getSource('alt'); if (!src) { mapReady.then(() => wantAlts === list && drawAlts(list)); return; } src.setData({ type: 'FeatureCollection', features: list.map((p) => line(p.pts, { color: p.color, op: p.op })) }); };
 export function fit(pts, max = 16) { const b = new maplibregl.LngLatBounds(); pts.forEach((p) => b.extend(p)); const ph = isPhone(); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); map.fitBounds(b, { padding: ph ? { top: 90, left: 44, right: 92, bottom: Math.min(innerHeight * 0.52, 480) } : { top: 70, left: 460, right: 90, bottom: 70 }, maxZoom: max, duration: 700 }); }
 export const pinEl = (color, txt = '') => { const e = document.createElement('div'); e.className = 'pin'; e.innerHTML = `<svg viewBox="0 0 34 42"><path d="M17 41C28 27 32 22 32 15.500A15 15 0 0 0 2 15.500C2 22 6 27 17 41z" fill="${color}" stroke="#fff" stroke-width="2"/>${txt ? `<text x="17" y="22" text-anchor="middle" font-size="17" font-weight="800" fill="#fff" font-family="Overpass">${txt}</text>` : '<circle cx="17" cy="15.500" r="5" fill="#fff"/>'}</svg>`; return e; };
 export const marker = (p, el, anchor = 'bottom') => new maplibregl.Marker({ element: el, anchor }).setLngLat([p.lng, p.lat]).addTo(map);
@@ -71,7 +75,7 @@ let gy = null; sheet.addEventListener('pointerdown', (e) => { if (e.target.close
 sheet.addEventListener('scroll', () => { if (isPhone() && sheet.scrollTop > 30) sheet.classList.add('tall'); }, { passive: true });
 
 // ---- explore ----
-export function explore() { setView('explore'); sheet.hidden = true; $('results').hidden = true; $('q').value = ''; $('qClear').hidden = true; mark('place'); mark('a'); mark('b'); mark('scrub'); drawRoute(null); drawAlts([]); app.plan = null; app.place = null; app.voice.stop(); history.replaceState(null, '', location.pathname); chips(); }
+export function explore() { setView('explore'); sheet.hidden = true; $('results').hidden = true; $('q').value = ''; $('qClear').hidden = true; mark('place'); mark('a'); mark('b'); mark('scrub'); drawRoute(null); drawAlts([]); app.plan = null; app.place = null; app.voice.stop(); setHash(''); chips(); }
 const near = () => { const c = map.getCenter(); return [c.lng, c.lat]; };
 function chips() {
   const list = [app.home && { t: 'Home', i: I.home, f: () => showPlace(app.home) }, { t: 'Decode Dad', i: I.quiz, hot: 1, f: () => decode.open() }, { t: 'Food', i: I.food, q: 'restaurant' }, { t: 'Groceries', i: I.cart, q: 'market' }, { t: 'Parks', i: I.tree, q: 'park' }, { t: 'Gas', i: I.gas, q: 'chevron' }].filter(Boolean);
@@ -126,7 +130,7 @@ export const steps = (p) => p.steps.map((s) => `<li><button><span class="i">${ma
 function setNames(v) { app.names = v; store.set('names', v); const y = sheet.scrollTop; planSheet(); sheet.scrollTop = y; }
 export function at(p, d) { let i = 1; while (i < p.cum.length - 1 && p.cum[i] < d) i++; const a = p.cum[i - 1], b = p.cum[i], t = b > a ? Math.max(0, Math.min(1, (d - a) / (b - a))) : 0; return [p.pts[i - 1][0] + (p.pts[i][0] - p.pts[i - 1][0]) * t, p.pts[i - 1][1] + (p.pts[i][1] - p.pts[i - 1][1]) * t]; }
 function scrub(p, d) { if (d == null) return mark('scrub'); const c = at(p, d); if (!marks.scrub) { const e = document.createElement('div'); e.className = 'scrub'; mark('scrub', { lng: c[0], lat: c[1] }, e, 'center'); } marks.scrub.setLngLat(c); }
-export function showPlan(move) { const p = app.plan; mapReady.then(() => { if (app.plan !== p) return; drawRoute(p); drawAlts(app.plans.filter((q) => q !== p).map((q) => ({ pts: q.pts }))); if (!p) return; mark('a', p.from.me ? null : { lng: p.pts[0][0], lat: p.pts[0][1] }, dotEl(), 'center'); mark('b', p.to, pinEl('#c4441c')); if (move) fit(p.pts); }); if (p) location.hash = `from=${p.from.lat.toFixed(5)},${p.from.lng.toFixed(5)},${encodeURIComponent(p.from.name)}&to=${p.to.lat.toFixed(5)},${p.to.lng.toFixed(5)},${encodeURIComponent(p.to.name)}`; }
+export function showPlan(move) { const p = app.plan; mapReady.then(() => { if (app.plan !== p) return; drawRoute(p); drawAlts(app.plans.filter((q) => q !== p).map((q) => ({ pts: q.pts }))); if (!p) return; mark('a', p.from.me ? null : { lng: p.pts[0][0], lat: p.pts[0][1] }, dotEl(), 'center'); mark('b', p.to, pinEl('#c4441c')); if (move) fit(p.pts); }); if (p) setHash(`from=${p.from.lat.toFixed(5)},${p.from.lng.toFixed(5)},${encodeURIComponent(p.from.name)}&to=${p.to.lat.toFixed(5)},${p.to.lng.toFixed(5)},${encodeURIComponent(p.to.name)}`); }
 export const dotEl = () => { const e = document.createElement('div'); e.className = 'scrub'; e.style.borderColor = '#24503c'; return e; };
 export const lines = (s) => (app.names && app.voice.mode === 'phone' ? [{ id: '', text: s.plain }] : [...s.lead, ...s.beats]);
 export function hear(p, btn = $('hear')) { // read the whole route aloud, following along in the list
@@ -143,7 +147,7 @@ export function setMe(c) { app.me = { lng: c.longitude, lat: c.latitude }; if (a
 const icons = { menuBtn: I.menu, qClear: I.close, dirBtn: I.dir, layersBtn: I.layers, tiltBtn: I.three, compassBtn: I.north, locBtn: I.loc, zin: I.plus, zout: I.minus, navmute: I.sound }; for (const k in icons) $(k).innerHTML = icons[k];
 $('zin').onclick = () => map.zoomIn(); $('zout').onclick = () => map.zoomOut(); $('compassBtn').onclick = () => map.easeTo({ bearing: 0, pitch: 0 }); map.on('rotate', () => { $('compassBtn').hidden = Math.abs(map.getBearing()) < 1; $('compassBtn').firstChild.style.transform = `rotate(${-map.getBearing()}deg)`; });
 $('locBtn').onclick = async () => { const p = await locate(); if (p) map.flyTo({ center: [p.lng, p.lat], zoom: 15 }); };
-$('tiltBtn').onclick = () => { const on = !map.getTerrain(); map.setTerrain(on ? { source: 'dem3d', exaggeration: 1.8 } : null); map.easeTo({ pitch: on ? 62 : 0, bearing: on ? -20 : 0, duration: 900 }); $('tiltBtn').setAttribute('aria-pressed', on); };
+$('tiltBtn').onclick = () => { const on = !map.getTerrain(); map.setTerrain(on ? { source: 'dem3d', exaggeration: 1.8 } : null); map.easeTo({ pitch: on ? 54 : 0, bearing: on ? -20 : 0, duration: 900 }); $('tiltBtn').setAttribute('aria-pressed', on); };
 let hills = store.get('hills', true); const setHills = () => { for (const l of ['contour', 'contourl', 'hill']) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', hills ? 'visible' : 'none'); $('layersBtn').setAttribute('aria-pressed', hills); }; $('layersBtn').onclick = () => { hills = !hills; store.set('hills', hills); setHills(); toast(hills ? 'Hills on.' : "Hills off. Dad's disappointed.", 2000); }; mapReady.then(setHills);
 $('dirBtn').onclick = () => directions(undefined, app.place); $('qClear').onclick = () => { explore(); $('q').focus(); }; wire($('q'), $('results'), (r) => showPlace(r)); $('q').addEventListener('input', () => ($('qClear').hidden = !$('q').value));
 $('scrim').onclick = () => { $('scrim').hidden = $('menu').hidden = true; };
@@ -151,7 +155,7 @@ export function menu() {
   $('scrim').hidden = $('menu').hidden = false; const v = app.voice.mode; $('menu').innerHTML = `<h1>Uphill Both Ways</h1><div class="sub">Directions the way Dad gives them.</div><h2>Who gives directions</h2><div class="seg">${[['dad', 'Dad'], ['phone', 'Phone'], ['off', 'Nobody']].map(([k, t]) => `<button data-v="${k}" aria-pressed="${v === k}">${t}</button>`).join('')}</div><button class="btn" id="tryv">${I.play}Try the voice</button><h2>What to say</h2><div class="seg"><button data-n="0" aria-pressed="${!app.names}">Just the hills</button><button data-n="1" aria-pressed="${app.names}">Add street names</button></div><p class="note">Dad only talks about hills. For street names out loud, pick Phone and Add street names. They always show on screen when they're on.</p><h2>Game</h2><button class="btn warm" id="mdec">${I.quiz}Decode Dad</button><h2>Home</h2><p class="note" style="margin-top:0">${app.home ? esc(app.home.name) : 'Not set yet. Look up the house, then tap Set as home.'}</p>${app.home ? '<button class="btn" id="hclr">Forget home</button>' : ''}<h2>Good to know</h2><p class="note" style="margin-top:0">Covers ${REACH} miles around Sammamish High School. No live traffic or closures. Watch the road and the signs, and trust them over Dad.</p><p class="note">Roads, places and addresses © OpenStreetMap contributors and Overture Maps Foundation. Elevation from USGS and Terrain Tiles.</p>`;
   $('menu').querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { app.voice.stop(); app.voice.mode = b.dataset.v; store.set('voice', b.dataset.v); menu(); })); $('menu').querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => { app.names = b.dataset.n === '1'; store.set('names', app.names); menu(); if (app.view === 'route') planSheet(); })); $('tryv').onclick = () => { app.voice.unlock(); app.voice.say([{ id: 'dip.s.1', text: "You'll go down a slight little dip, and back up." }, { id: 'flat.1', text: "And it'll flatten out." }], { interrupt: true }); }; $('mdec').onclick = () => { $('scrim').click(); decode.open(); }; if ($('hclr')) $('hclr').onclick = () => { app.home = null; store.set('home', null); homeMark(); chips(); menu(); };
 }
-$('menuBtn').onclick = menu;
+$('menuBtn').onclick = () => { deeper(); menu(); };
 const drop = async (e) => { if (!['explore', 'place'].includes(app.view)) return; const p = { lng: e.lngLat.lng, lat: e.lngLat.lat }, [n, h] = await Promise.all([ask('nearest', p), ask('height', p)]); showPlace({ ...p, name: n?.name && milesBetween(n, p) < 0.02 ? n.name : h?.road ? 'Near ' + h.road : 'Dropped pin', sub: `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`, cat: 'pin' }, false); };
 map.on('contextmenu', drop); let holdT; map.on('touchstart', (e) => { clearTimeout(holdT); if (e.points.length === 1) holdT = setTimeout(() => drop(e), 550); }); for (const k of ['touchmove', 'touchend', 'touchcancel', 'movestart']) map.on(k, () => clearTimeout(holdT));
 map.on('click', async (e) => { if (!['explore', 'place'].includes(app.view)) return; const f = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ['poi', 'peak', 'parkn'] })[0]; if (f) { const g = f.geometry.type === 'Point' ? f.geometry.coordinates : [e.lngLat.lng, e.lngLat.lat]; showPlace({ name: f.properties.n, sub: '', cat: f.layer.id === 'peak' ? 'peak' : 'place', lng: g[0], lat: g[1] }, false); } else if (app.view === 'place') explore(); });
@@ -160,3 +164,9 @@ const nav = new Nav(app), decode = new Decode(app); app.nav = nav; app.decode = 
 function fromHash() { const h = new URLSearchParams(location.hash.slice(1)), g = (k) => { const v = h.get(k); if (!v) return null; const [la, ln, ...n] = v.split(','); return isFinite(la) && isFinite(ln) ? { lat: +la, lng: +ln, name: n.join(',') || 'Dropped pin', sub: '' } : null; }; const a = g('from'), b = g('to'); if (a && b) directions(a, b); else if (b) showPlace(b); else if (location.hash === '#decode') decode.open(); }
 ask('init').then(() => { $('loading').classList.add('off'); setTimeout(() => ($('loading').hidden = true), 400); chips(); homeMark(); app.ready = true; fromHash(); if (navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then((s) => { if (s.state === 'granted') locate(true); }).catch(() => {}); }).catch((e) => { $('loadmsg').textContent = "This didn't load. Check your connection and reload the page."; console.error(e); });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || /[?&]sw\b/.test(location.search))) navigator.serviceWorker.register('sw.js').catch(() => {});
+// A shared link opened while the app is already open only changes the part after #, so load it.
+addEventListener('hashchange', () => { if (location.hash !== ours) location.reload(); });
+addEventListener('popstate', (e) => { // Back button: undo one step in the app, like closing the sheet
+  if (!e.state?.base) return; setHash(''); if (!$('menu').hidden) { $('scrim').click(); return; } const v = app.view;
+  if (v === 'nav') nav.stop(); else if (v === 'decode') decode.close(); else if (v === 'route' && app.to) { app.err = null; showPlace(app.to); } else if (v !== 'explore') explore(); else history.back();
+});

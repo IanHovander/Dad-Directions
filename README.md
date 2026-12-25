@@ -24,6 +24,7 @@ After changing anything in `docs/data`, `docs/vendor` or `docs/voice`, change `u
 
 ```
 node test/run.mjs 300                                          # random routes: legal driving, honest descriptions
+node test/search.mjs                                           # everyday names find the right place
 node test/narrate.mjs "sammamish high school>crossroads mall"  # print one route's directions
 ```
 
